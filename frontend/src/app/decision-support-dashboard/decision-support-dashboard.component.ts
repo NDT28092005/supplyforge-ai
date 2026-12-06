@@ -7,6 +7,7 @@ import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../api.service';
 import { DashboardStateService } from '../core/state/dashboard-state.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
+import { buildSafeCsv, downloadCsv } from '../core/utils/safe-csv';
 
 export interface DecisionItem {
   decision_id: string;
@@ -643,38 +644,31 @@ export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
       d.decision_id,
       d.sku,
       d.risk?.class === 'CRITICAL' ? 'Rủi ro rất cao' : (d.risk?.class === 'HIGH_RISK' ? 'Rủi ro cao' : (d.risk?.class === 'MEDIUM_RISK' ? 'Cần theo dõi' : 'Rủi ro thấp')),
-      `"${this.translateAction(d.decision?.action)}"`,
+      this.translateAction(d.decision?.action),
       `${this.getDiscountPercent(d)}%`,
       d.decision?.priority || 'P2',
       d.financial_impact?.capital_exposure || 0,
       d.financial_impact?.expected_recovery_value || 0,
       `${Math.round((d.financial_impact?.recovery_rate || 0.6) * 100)}%`,
-      `"${this.translateStatus(d.decision?.status)}"`
+      this.translateStatus(d.decision?.status)
     ]);
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
     const fileName = `bao_cao_de_xuat_phuong_an_${new Date().toISOString().split('T')[0]}.${format === 'excel' ? 'csv' : 'csv'}`;
-    link.href = URL.createObjectURL(blob);
-    link.setAttribute('download', fileName);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(buildSafeCsv(headers, rows), fileName);
   }
 
   exportActionPlanReport(format: 'csv' | 'excel' = 'csv'): void {
     const headers = ['Mã kế hoạch', 'Tên chiến dịch', 'Mã sản phẩm', 'Thời gian thực hiện (ngày)', 'Chiến lược áp dụng', 'Người phụ trách', 'Ngày bắt đầu', 'Hạn xử lý', 'Trạng thái thực hiện', 'Vốn thu hồi dự kiến (VND)', 'Vốn thu hồi thực tế (VND)', 'Doanh số dự kiến (VND)', 'Doanh số thực tế (VND)', 'Tỷ lệ đạt (%)'];
     const rows = this.filteredActionPlans.map(p => [
       p.plan_id,
-      `"${(p.campaign_name || '').replace(/"/g, '""')}"`,
+      p.campaign_name || '',
       p.sku,
       p.duration_days || 14,
-      `"${(p.strategy || '').replace(/"/g, '""')}"`,
-      `"${(p.owner || 'Chủ cửa hàng').replace(/"/g, '""')}"`,
+      p.strategy || '',
+      p.owner || 'Chủ cửa hàng',
       p.start_date || '',
       p.due_date || '',
-      `"${this.translateActionPlanStatus(p.status)}"`,
+      this.translateActionPlanStatus(p.status),
       p.expected_recovery_value || 0,
       p.actual_recovery_value !== null && p.actual_recovery_value !== undefined ? p.actual_recovery_value : 0,
       p.expected_sales_value || 0,
@@ -682,15 +676,8 @@ export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
       p.recovery_accuracy_pct ? `${p.recovery_accuracy_pct}%` : 'Chưa đánh giá'
     ]);
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
     const fileName = `bao_cao_ke_hoach_xa_hang_${new Date().toISOString().split('T')[0]}.${format === 'excel' ? 'csv' : 'csv'}`;
-    link.href = URL.createObjectURL(blob);
-    link.setAttribute('download', fileName);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(buildSafeCsv(headers, rows), fileName);
   }
 
   onFilterChange(): void {

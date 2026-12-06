@@ -22,6 +22,20 @@ scrape_configs:
         labels:
           monitoring_required: 'true'
 
+  - job_name: 'alertmanager'
+    static_configs:
+      - targets: ['alertmanager:9093']
+        labels:
+          monitoring_required: 'true'
+          component: 'alerting'
+
+  - job_name: 'blackbox-exporter'
+    static_configs:
+      - targets: ['blackbox-exporter:9115']
+        labels:
+          monitoring_required: 'true'
+          component: 'synthetic-probing'
+
   # The local monitoring stack scrapes the backend directly. Production uses
   # its deployment-specific target file and never relies on this host address.
   - job_name: 'django-backend-local'
@@ -32,28 +46,76 @@ scrape_configs:
           monitoring_required: 'true'
 
   - job_name: 'node-exporter'
-    static_configs:
-      - targets: ['node-exporter:9100']
-        labels:
-          monitoring_required: 'false'
+    file_sd_configs:
+      - files:
+          - '/etc/prometheus/targets/node-exporter.yml'
 
   - job_name: 'cadvisor'
-    static_configs:
-      - targets: ['cadvisor:8080']
-        labels:
-          monitoring_required: 'false'
+    file_sd_configs:
+      - files:
+          - '/etc/prometheus/targets/cadvisor.yml'
 
   - job_name: 'mysql'
-    static_configs:
-      - targets: ['mysqld-exporter:9104']
-        labels:
-          monitoring_required: 'false'
+    file_sd_configs:
+      - files:
+          - '/etc/prometheus/targets/mysql-exporter.yml'
 
   - job_name: 'redis'
-    static_configs:
-      - targets: ['redis-exporter:9121']
-        labels:
-          monitoring_required: 'false'
+    file_sd_configs:
+      - files:
+          - '/etc/prometheus/targets/redis-exporter.yml'
+
+  # Synthetic probes use file-based targets, like the reference monitoring
+  # server. This keeps deployment addresses out of the Prometheus runtime
+  # configuration and lets a target change take effect without a container
+  # rebuild. See targets/*.example for remote-host examples.
+  - job_name: 'blackbox-http'
+    metrics_path: '/probe'
+    params:
+      module: ['http_2xx']
+    file_sd_configs:
+      - files:
+          - '/etc/prometheus/targets/blackbox-http.yml'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 'blackbox-exporter:9115'
+
+  - job_name: 'blackbox-tcp'
+    metrics_path: '/probe'
+    params:
+      module: ['tcp_connect']
+    file_sd_configs:
+      - files:
+          - '/etc/prometheus/targets/blackbox-tcp.yml'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 'blackbox-exporter:9115'
+
+  # Empty by default: ICMP needs NET_RAW and should contain only hosts the
+  # operator explicitly wants to probe. Add entries to the target file when
+  # network reachability is in scope for an environment.
+  - job_name: 'blackbox-icmp'
+    metrics_path: '/probe'
+    params:
+      module: ['icmp']
+    file_sd_configs:
+      - files:
+          - '/etc/prometheus/targets/blackbox-icmp.yml'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 'blackbox-exporter:9115'
 
   # Optional local data generator for validating dashboards without a running
   # Django instance. It is intentionally excluded from target-down alerts.

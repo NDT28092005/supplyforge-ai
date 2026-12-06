@@ -1,0 +1,8 @@
+{
+  "hostname": "HCM-PF18MTKC",
+  "platform": "Linux 6.18.33.1-microsoft-standard-WSL2",
+  "cpuModel": "Intel(R) Core(TM) i7-8550U CPU @ 1.80GHz",
+  "logicalCpuCount": 8,
+  "totalMemoryBytes": 8270770176,
+  "availableMemoryBytes": 6806556672
+}

@@ -22,7 +22,7 @@ from rest_framework import status, generics
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from supplyforge.models import InventoryRecord, SlowMovingRiskAssessment
+from supplyforge.models import InventoryRecord, SlowMovingAssessmentRun, SlowMovingRiskAssessment
 from supplyforge.models.decision import DecisionRecord, DecisionExplanationRecord
 from supplyforge.serializers.decision_serializer import (
     DecisionSerializer, DecisionExplanationSerializer,
@@ -37,6 +37,12 @@ from supplyforge.services.decision_portfolio_service import (
     DecisionPortfolioService, PortfolioInputError,
 )
 from supplyforge.services.decision_trust_report import DecisionTrustReportService
+from supplyforge.services.decision_source_policy import (
+    CSV_DECISION_SOURCE_KEY,
+    csv_bound_decisions,
+    decision_is_csv_bound,
+    source_policy_payload,
+)
 from supplyforge.services.decision_revalidation import (
     DecisionRevalidationError, DecisionRevalidationService,
 )
@@ -45,17 +51,45 @@ from supplyforge.services.weekly_action_planning import (
 )
 
 
+def _workspace_id_from_request(request):
+    """Return a verified workspace ID; never fall back to a shared tenant."""
+    if not (
+        getattr(request, 'tenant_context_validated', False)
+        and getattr(request, 'workspace_id', None)
+    ):
+        return None
+    try:
+        return int(request.workspace_id)
+    except (TypeError, ValueError):
+        return None
+
+
+def _workspace_required_response():
+    return Response(
+        {
+            'success': False,
+            'error': {
+                'code': 'UNAUTHENTICATED',
+                'message': 'Cần workspace đã xác thực để truy cập quyết định.',
+            },
+        },
+        status=status.HTTP_401_UNAUTHORIZED,
+    )
+
+
 def _decision_is_visible_to_request(request, decision):
-    """Check the persisted workspace scope of a decision record."""
-    if not getattr(request, "tenant_context_validated", False):
-        return True
-    return decision.workspace_id == request.workspace_id
+    """Check verified tenant scope and the CSV-only action-governance boundary."""
+    workspace_id = _workspace_id_from_request(request)
+    if workspace_id is None:
+        return False
+    if not decision_is_csv_bound(decision):
+        return False
+    return decision.workspace_id == workspace_id
 
 
 def _decision_queryset_for_request(request, queryset):
-    if not getattr(request, "tenant_context_validated", False):
-        return queryset
-    return queryset.filter(workspace_id=request.workspace_id)
+    workspace_id = _workspace_id_from_request(request)
+    return queryset.none() if workspace_id is None else queryset.filter(workspace_id=workspace_id)
 
 
 def _positive_query_int(value, *, default: int, maximum: int, field_name: str) -> int:
@@ -134,16 +168,52 @@ class DecisionListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        workspace_id = _workspace_id_from_request(request)
+        if workspace_id is None:
+            return _workspace_required_response()
+
         recommendation = payload.get("recommendation") or payload
         explanation = payload.get("explanation")
         dataset_version = payload.get("dataset_version", "v1.0")
+        assessment_run_id = payload.get('assessment_run_id') or recommendation.get('assessment_run_id')
+        if not assessment_run_id:
+            return Response(
+                {
+                    'success': False,
+                    'error': {
+                        'code': 'ASSESSMENT_RUN_REQUIRED',
+                        'message': 'Cần assessment_run_id của lượt CSV đang công bố để tạo khuyến nghị.',
+                    },
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        assessment_run = SlowMovingAssessmentRun.objects.filter(
+            pk=assessment_run_id,
+            workspace_id=workspace_id,
+            source_type=SlowMovingAssessmentRun.SOURCE_CSV,
+            source_key=CSV_DECISION_SOURCE_KEY,
+            status=SlowMovingAssessmentRun.STATUS_COMPLETED,
+            is_current=True,
+        ).first()
+        if not assessment_run:
+            return Response(
+                {
+                    'success': False,
+                    'error': {
+                        'code': 'DECISION_SOURCE_NOT_APPROVED',
+                        'message': 'Chỉ được tạo khuyến nghị từ lượt CSV hiện hành đã công bố của workspace.',
+                    },
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         try:
             decision = DecisionPersistenceService.persist_decision(
                 recommendation=recommendation,
                 explanation=explanation,
                 dataset_version=dataset_version,
-                workspace_id=request.workspace_id if getattr(request, "tenant_context_validated", False) else None,
+                workspace_id=workspace_id,
+                assessment_run=assessment_run,
             )
             serializer = DecisionSerializer(decision)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -154,6 +224,8 @@ class DecisionListCreateView(APIView):
             )
 
     def get(self, request, *args, **kwargs):
+        if _workspace_id_from_request(request) is None:
+            return _workspace_required_response()
         risk_class = request.query_params.get("risk_class")
         priority = request.query_params.get("priority")
         action_type = request.query_params.get("action_type")
@@ -172,10 +244,13 @@ class DecisionListCreateView(APIView):
             status=status_param,
             sku=sku,
             dataset_version=dataset_version,
-            workspace_id=request.workspace_id if getattr(request, "tenant_context_validated", False) else None,
+            workspace_id=int(request.workspace_id),
             include_superseded=include_superseded,
         )
         queryset = _decision_queryset_for_request(request, queryset)
+        # Never let a source-specific Odoo operational score appear in the
+        # merchant action queue until its decision governance is approved.
+        queryset = csv_bound_decisions(queryset)
 
         # The inbox must be able to surface blocked decisions across all
         # pages. New decisions use a typed indexed projection field. Legacy
@@ -226,6 +301,7 @@ class DecisionListCreateView(APIView):
             rows = rows[:page_size]
             return Response({
                 'items': DecisionSerializer(rows, many=True).data,
+                'decision_source': source_policy_payload(),
                 'pagination': {
                     'mode': 'cursor', 'page_size': page_size, 'has_next': has_next,
                     'next_cursor': _encode_decision_cursor(sort=sort, row=rows[-1]) if has_next and rows else None,
@@ -249,6 +325,7 @@ class DecisionListCreateView(APIView):
         serializer = DecisionSerializer(queryset[start:start + page_size], many=True)
         return Response({
             'items': serializer.data,
+            'decision_source': source_policy_payload(),
             'pagination': {
                 'page': page,
                 'page_size': page_size,
@@ -287,7 +364,8 @@ class DecisionRecommendationRefreshView(APIView):
         return Response({
             "success": True,
             "generated_count": len(decisions),
-            "message": "Đã cập nhật khuyến nghị từ dữ liệu đánh giá rủi ro hiện có.",
+            "message": "Đã cập nhật khuyến nghị từ dữ liệu CSV đã công bố. Rủi ro Odoo chỉ để theo dõi.",
+            "decision_source": source_policy_payload(),
         }, status=status.HTTP_200_OK)
 
 
@@ -397,9 +475,11 @@ class DecisionSummaryView(APIView):
     HIGH_RISK_CLASSES = {'CRITICAL', 'HIGH_RISK'}
 
     def get(self, request, *args, **kwargs):
-        queryset = _decision_queryset_for_request(
+        if _workspace_id_from_request(request) is None:
+            return _workspace_required_response()
+        queryset = csv_bound_decisions(_decision_queryset_for_request(
             request, DecisionRecord.objects.exclude(status='SUPERSEDED'),
-        )
+        ))
         high_risk = queryset.filter(risk_class__in=self.HIGH_RISK_CLASSES)
         projections = high_risk.filter(
             action_type__in=self.PRICE_ACTIONS,
@@ -416,6 +496,7 @@ class DecisionSummaryView(APIView):
             risk_class__in=self.HIGH_RISK_CLASSES,
         ).count()
         return Response({
+            'decision_source': source_policy_payload(),
             'total_decisions': queryset.count(),
             'at_risk_skus': high_risk.count(),
             'high_priority_count': queryset.filter(priority_tier__in={'P1', 'P2'}).count(),
@@ -476,6 +557,8 @@ class DecisionRevalidationView(APIView):
         return decision
 
     def get(self, request, decision_id, *args, **kwargs):
+        if _workspace_id_from_request(request) is None:
+            return _workspace_required_response()
         try:
             return Response(DecisionRevalidationService.passport(self._decision(request, decision_id)))
         except DecisionNotFoundError as exc:
@@ -485,6 +568,8 @@ class DecisionRevalidationView(APIView):
             )
 
     def post(self, request, decision_id, *args, **kwargs):
+        if _workspace_id_from_request(request) is None:
+            return _workspace_required_response()
         try:
             decision = self._decision(request, decision_id)
             actor = str(
@@ -514,6 +599,8 @@ class DecisionDetailView(APIView):
     """GET /api/v1/decisions/{decision_id}/: Retrieve a single decision context by decision_id."""
 
     def get(self, request, decision_id, *args, **kwargs):
+        if _workspace_id_from_request(request) is None:
+            return _workspace_required_response()
         try:
             decision = DecisionPersistenceService.get_decision(decision_id)
             if not _decision_is_visible_to_request(request, decision):
@@ -531,6 +618,8 @@ class DecisionStatusUpdateView(APIView):
     """PATCH /api/v1/decisions/{decision_id}/status/: Update decision lifecycle status."""
 
     def patch(self, request, decision_id, *args, **kwargs):
+        if _workspace_id_from_request(request) is None:
+            return _workspace_required_response()
         serializer = DecisionStatusUpdateSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(
@@ -590,6 +679,8 @@ class DecisionHistoryView(APIView):
     """GET /api/v1/decisions/{decision_id}/history/: Retrieve decision audit timeline history."""
 
     def get(self, request, decision_id, *args, **kwargs):
+        if _workspace_id_from_request(request) is None:
+            return _workspace_required_response()
         try:
             decision = DecisionPersistenceService.get_decision(decision_id)
             if not _decision_is_visible_to_request(request, decision):
@@ -607,6 +698,8 @@ class DecisionExplanationView(APIView):
     """GET /api/v1/decisions/{decision_id}/explanation/: Retrieve M6-09 explanation payload."""
 
     def get(self, request, decision_id, *args, **kwargs):
+        if _workspace_id_from_request(request) is None:
+            return _workspace_required_response()
         try:
             decision = DecisionPersistenceService.get_decision(decision_id)
             if not _decision_is_visible_to_request(request, decision):
@@ -696,6 +789,8 @@ class DecisionSimulationView(APIView):
         decision_id = payload.get("decision_id")
 
         if not decision_ctx and decision_id:
+            if _workspace_id_from_request(request) is None:
+                return _workspace_required_response()
             try:
                 decision_rec = DecisionPersistenceService.get_decision(decision_id)
                 if not _decision_is_visible_to_request(request, decision_rec):

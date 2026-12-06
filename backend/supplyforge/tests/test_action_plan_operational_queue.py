@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from supplyforge.models import (
     IngestionSession, IntegrationConnection, InventoryRecord, Sku, SlowMovingRiskAssessment,
-    TenantFeatureSnapshot, User, Workspace,
+    SlowMovingAssessmentRun, TenantFeatureSnapshot, User, Workspace,
 )
 from supplyforge.models.action_plan import ActionPlanEventRecord, ActionPlanRecord
 from supplyforge.models.decision import DecisionRecord
@@ -30,6 +30,23 @@ class ActionPlanOperationalQueueTests(TestCase):
             name='Action Queue Workspace',
             slug='action-queue-workspace',
             owner=self.owner,
+        )
+        # Decision Center accepts only recommendations bound to a published
+        # CSV assessment run.  The test data must satisfy that production
+        # source contract before it exercises action-plan behaviour.
+        self.csv_run = SlowMovingAssessmentRun.objects.create(
+            workspace=self.workspace,
+            source_type=SlowMovingAssessmentRun.SOURCE_CSV,
+            source_key='CSV',
+            analysis_as_of=timezone.now(),
+            source_scope={},
+            source_scope_fingerprint='action-queue-csv-scope',
+            source_snapshot_fingerprint='action-queue-csv-snapshot',
+            policy_version='test',
+            policy_checksum='test',
+            status=SlowMovingAssessmentRun.STATUS_COMPLETED,
+            is_current=True,
+            completed_at=timezone.now(),
         )
         self.client.credentials(
             HTTP_AUTHORIZATION=f'Bearer {generate_access_token(self.owner, self.workspace.id)}'
@@ -76,6 +93,8 @@ class ActionPlanOperationalQueueTests(TestCase):
             decision_id='WS-ACTION-DEC-001',
             workspace_id=self.workspace.id,
             sku='SKU-ACTION-001',
+            assessment_run=self.csv_run,
+            source_key='CSV',
             action_type='BUNDLE',
             expected_recovery_value=1_200_000,
             status='ACCEPTED',
@@ -200,7 +219,8 @@ class ActionPlanOperationalQueueTests(TestCase):
         }
         decision = DecisionRecord.objects.create(
             decision_id='WS-MODEL-PLAN-GUARD', workspace_id=self.workspace.id,
-            sku='SKU-MODEL-PLAN-GUARD', action_type='MONITOR', status='ACCEPTED',
+            sku='SKU-MODEL-PLAN-GUARD', assessment_run=self.csv_run,
+            source_key='CSV', action_type='MONITOR', status='ACCEPTED',
             action_parameters={'model_runtime_required': True},
         )
         plan = ActionPlanRecord.objects.create(
@@ -276,6 +296,8 @@ class ActionPlanOperationalQueueTests(TestCase):
             decision_id='WS-ACTION-DEC-GUARDRAIL',
             workspace_id=self.workspace.id,
             sku='SKU-GUARDRAIL',
+            assessment_run=self.csv_run,
+            source_key='CSV',
             action_type='DISCOUNT',
             discount_rate=0.20,
             status='REVIEWED',
@@ -329,6 +351,8 @@ class ActionPlanOperationalQueueTests(TestCase):
             decision_id='WS-ACTION-DEC-FRESHNESS',
             workspace_id=self.workspace.id,
             sku='SKU-FRESHNESS',
+            assessment_run=self.csv_run,
+            source_key='CSV',
             action_type='DISCOUNT',
             status='ACCEPTED',
             action_parameters={
@@ -371,6 +395,8 @@ class ActionPlanOperationalQueueTests(TestCase):
             decision_id='WS-ACTION-DEC-CONFIRM-FRESHNESS',
             workspace_id=self.workspace.id,
             sku='SKU-CONFIRM-FRESHNESS',
+            assessment_run=self.csv_run,
+            source_key='CSV',
             action_type='DISCOUNT',
             status='ACCEPTED',
             action_parameters={
@@ -410,18 +436,21 @@ class ActionPlanOperationalQueueTests(TestCase):
     def test_decision_summary_is_portfolio_scoped_and_price_simulation_is_guarded(self):
         DecisionRecord.objects.create(
             decision_id='WS-SUM-1', workspace_id=self.workspace.id, sku='SKU-SUM-1',
+            assessment_run=self.csv_run, source_key='CSV',
             risk_class='CRITICAL', priority_tier='P1', action_type='DISCOUNT',
             capital_exposure=12_000_000, expected_recovery_value=8_000_000,
             status='RECOMMENDED',
         )
         DecisionRecord.objects.create(
             decision_id='WS-SUM-2', workspace_id=self.workspace.id, sku='SKU-SUM-2',
+            assessment_run=self.csv_run, source_key='CSV',
             risk_class='HIGH_RISK', priority_tier='P2', action_type='MONITOR',
             capital_exposure=3_000_000, expected_recovery_value=0,
             status='REVIEWED',
         )
         monitor = DecisionRecord.objects.create(
             decision_id='WS-SUM-3', workspace_id=self.workspace.id, sku='SKU-SUM-3',
+            assessment_run=self.csv_run, source_key='CSV',
             risk_class='MEDIUM_RISK', priority_tier='P3', action_type='MONITOR',
             status='RECOMMENDED',
         )
@@ -464,6 +493,7 @@ class ActionPlanOperationalQueueTests(TestCase):
 
         legacy = DecisionRecord.objects.create(
             decision_id='LEGACY-PRICE-ACTION', workspace_id=self.workspace.id, sku='SKU-LEGACY-PRICE',
+            assessment_run=self.csv_run, source_key='CSV',
             action_type='DISCOUNT_CLEARANCE', capital_exposure=7_000_000,
         )
         create_inputs(legacy.sku, 1.0)
@@ -473,6 +503,7 @@ class ActionPlanOperationalQueueTests(TestCase):
 
         no_demand = DecisionRecord.objects.create(
             decision_id='ZERO-DEMAND-PRICE-ACTION', workspace_id=self.workspace.id, sku='SKU-ZERO-DEMAND',
+            assessment_run=self.csv_run, source_key='CSV',
             action_type='DISCOUNT', capital_exposure=7_000_000,
         )
         create_inputs(no_demand.sku, 0.0)

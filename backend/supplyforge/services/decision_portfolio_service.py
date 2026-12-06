@@ -20,6 +20,11 @@ from django.utils import timezone
 
 from supplyforge.models.decision import DecisionPortfolioRun, DecisionRecord
 from supplyforge.services.action_plan_compatibility import ActionPlanCompatibilityService
+from supplyforge.services.decision_source_policy import (
+    csv_bound_decisions,
+    snapshot_is_csv_only,
+    source_policy_payload,
+)
 
 
 POLICY_PATH = Path(__file__).resolve().parents[3] / 'config' / 'decision_portfolio_policy.json'
@@ -245,11 +250,13 @@ class DecisionPortfolioService:
         start_date = timezone.localdate()
         due_date = start_date + timedelta(days=normalised['window_days'] - 1)
         candidates = list(
-            DecisionRecord.objects.select_related('assessment_run').filter(
-                workspace_id=workspace_id,
-                status__in=policy.get('candidate_statuses') or (),
-                assessment_run__status='COMPLETED',
-                assessment_run__is_current=True,
+            csv_bound_decisions(
+                DecisionRecord.objects.select_related('assessment_run').filter(
+                    workspace_id=workspace_id,
+                    status__in=policy.get('candidate_statuses') or (),
+                    assessment_run__status='COMPLETED',
+                    assessment_run__is_current=True,
+                )
             ).order_by('decision_id')
         )
         candidates.sort(key=cls._sort_key)
@@ -316,6 +323,9 @@ class DecisionPortfolioService:
         }
         result = {
             'version': 'DECISION_PORTFOLIO_QUEUE_V1',
+            # Persist this boundary because a portfolio is later replayed into
+            # a weekly plan.  Unlabelled historical snapshots are rejected.
+            'decision_source': source_policy_payload(),
             'policy_version': str(policy.get('version') or 'unknown'),
             'policy_checksum': checksum,
             'planning_window': {'start_date': start_date.isoformat(), 'end_date': due_date.isoformat(), 'days': normalised['window_days']},
@@ -350,8 +360,10 @@ class DecisionPortfolioService:
 
     @staticmethod
     def latest(*, workspace_id: int) -> dict[str, Any] | None:
-        run = DecisionPortfolioRun.objects.filter(workspace_id=workspace_id).first()
-        if not run:
-            return None
-        snapshot = run.result_snapshot_json if isinstance(run.result_snapshot_json, dict) else {}
-        return {'run_id': str(run.id), 'created_at': run.created_at.isoformat(), **snapshot}
+        for run in DecisionPortfolioRun.objects.filter(workspace_id=workspace_id):
+            snapshot = run.result_snapshot_json if isinstance(run.result_snapshot_json, dict) else {}
+            # A historical snapshot may have been built while sources were
+            # mixed. Do not return it merely because it is the most recent.
+            if snapshot_is_csv_only(snapshot):
+                return {'run_id': str(run.id), 'created_at': run.created_at.isoformat(), **snapshot}
+        return None

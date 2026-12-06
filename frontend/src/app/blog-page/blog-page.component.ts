@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { EMPTY, catchError, timeout } from 'rxjs';
 import { ApiService } from '../api.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
 
@@ -14,21 +15,23 @@ import { PageMotionDirective } from '../core/motion/page-motion.directive';
 export class BlogPageComponent implements OnInit {
   posts: any[] = [];
   selectedArticle: any = null;
-  loading = true;
   loadingArticle = false;
 
   constructor(private apiService: ApiService) {}
 
   ngOnInit(): void {
     this.posts = this.defaultPosts();
-    this.apiService.getBlogPosts().subscribe({
+    // The library has a complete local reading set. The optional endpoint may
+    // refresh it, but must never leave the public page on a loading screen.
+    this.apiService.getBlogPosts().pipe(
+      timeout(4000),
+      catchError((err) => {
+        console.warn('Không thể làm mới thư viện chuyên môn; đang dùng nội dung mặc định.', err);
+        return EMPTY;
+      })
+    ).subscribe({
       next: (res) => {
         if (res?.posts?.length) this.posts = res.posts;
-        this.loading = false;
-      },
-      error: (err) => {
-        console.error('Failed to load Blog Posts API:', err);
-        this.loading = false;
       }
     });
   }

@@ -5,6 +5,8 @@ import uuid
 import hashlib
 import logging
 import requests
+import csv
+import io
 from decimal import Decimal
 from datetime import date, datetime, timedelta
 from django.conf import settings
@@ -272,9 +274,42 @@ class DynamicFileImportService:
             e_end = existing_orders.aggregate(Max('created_at'))['created_at__max']
         if hasattr(file_obj, 'seek'):
             file_obj.seek(0)
-            
-        lines = [line_raw.decode('utf-8', errors='ignore') if isinstance(line_raw, bytes) else line_raw for line_raw in file_obj]
-        if not lines:
+
+        # A CSV record is not necessarily one physical text line: RFC4180
+        # permits a newline inside a quoted field.  The historical splitter
+        # read the upload line-by-line and used a regex, which changed valid
+        # records before validation, mapping and persistence.  Parse the
+        # source once with the format already accepted by CSVFormatValidator.
+        wrapped_stream = None
+        try:
+            if isinstance(file_obj, io.TextIOBase):
+                text_stream = file_obj
+            else:
+                wrapped_stream = io.TextIOWrapper(
+                    file_obj,
+                    encoding=val_res.encoding,
+                    errors='strict',
+                    newline='',
+                )
+                text_stream = wrapped_stream
+            reader = csv.reader(
+                text_stream,
+                delimiter=val_res.delimiter,
+                strict=True,
+            )
+            headers = next(reader, None)
+            # Preserve the physical end-line from csv.reader for safe error
+            # reporting while keeping each logical record intact.
+            records = [(reader.line_num, row) for row in reader]
+        except (csv.Error, UnicodeError) as exc:
+            raise ValueError(f"CSV Validation Rejected: Không thể đọc bản ghi CSV hợp lệ: {exc}") from exc
+        finally:
+            if wrapped_stream is not None:
+                wrapped_stream.detach()
+            if hasattr(file_obj, 'seek'):
+                file_obj.seek(0)
+
+        if not headers:
             return {
                 "status": "DATA_READY",
                 "import_type": "INCREMENTAL" if is_incremental else "INITIAL",
@@ -291,12 +326,12 @@ class DynamicFileImportService:
                 "orders_count": Order.objects.filter(user_id=user_id, workspace_id=workspace_id).count()
             }
 
-        rows_received = max(0, len(lines) - 1)  # Exclude header
+        rows_received = len(records)
         corrupted_line_numbers = {cr['line_number'] for cr in val_res.corrupted_rows}
         warnings_count = len(val_res.warnings)
 
         # --- Stage 3: Schema Mapping ---
-        headers = DynamicFileImportService.parse_csv_line(lines[0])
+        headers = [str(header).strip() for header in headers]
         h_lower = [str(h).lower().strip().replace('_', ' ') for h in headers]
 
         def find_index(db_field, keywords, exclude_words=None):
@@ -374,11 +409,8 @@ class DynamicFileImportService:
         if is_incremental and order_id_idx is not None:
             candidate_order_ids = {
                 row[order_id_idx].strip()
-                for row in (
-                    DynamicFileImportService.parse_csv_line(line)
-                    for line in lines[1:]
-                    if line.strip()
-                )
+                for _line_number, row in records
+                if any(str(cell).strip() for cell in row)
                 if order_id_idx < len(row) and row[order_id_idx].strip()
             }
             if candidate_order_ids:
@@ -507,14 +539,14 @@ class DynamicFileImportService:
                 return None
             return str(s).strip().lower() in {'1', 'true', 'yes', 'y', 'có'}
 
-        for idx, line in enumerate(lines[1:], start=2):
+        for idx, row in records:
             if idx in corrupted_line_numbers:
                 continue
 
-            if not line.strip():
+            line = val_res.delimiter.join(str(cell) for cell in row)
+            if not any(str(cell).strip() for cell in row):
                 continue
 
-            row = DynamicFileImportService.parse_csv_line(line)
             if not row:
                 rows_rejected_count += 1
                 rejected_rows_log.append({

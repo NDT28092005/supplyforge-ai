@@ -14,6 +14,7 @@ import sys
 from unittest.mock import patch
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -36,12 +37,38 @@ from supplyforge.models.decision import (
     DecisionRecord, DecisionExplanationRecord,
     DecisionEvidenceRecord, DecisionAuditEventRecord,
 )
+from supplyforge.models import SlowMovingAssessmentRun, User, Workspace
+from supplyforge.views.auth import generate_access_token
 
 
 class TestDecisionAPIPersistence(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.owner = User.objects.create(
+            email='decision-api-owner@example.test', status=User.STATUS_ACTIVE,
+            is_email_verified=True, role=User.ROLE_OWNER,
+        )
+        self.workspace = Workspace.objects.create(
+            name='Decision API tests', slug='decision-api-tests', owner=self.owner,
+        )
+        self.csv_run = SlowMovingAssessmentRun.objects.create(
+            workspace=self.workspace,
+            source_type=SlowMovingAssessmentRun.SOURCE_CSV,
+            source_key='CSV',
+            analysis_as_of=timezone.now(),
+            source_scope={},
+            source_scope_fingerprint='decision-api-csv-scope',
+            source_snapshot_fingerprint='decision-api-csv-snapshot',
+            policy_version='test',
+            policy_checksum='test',
+            status=SlowMovingAssessmentRun.STATUS_COMPLETED,
+            is_current=True,
+            completed_at=timezone.now(),
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Bearer {generate_access_token(self.owner, self.workspace.id)}'
+        )
         self.builder = DecisionContextBuilder()
         self.el_engine = ActionEligibilityEngine()
         self.strat_engine = RecoveryStrategyEngine()
@@ -84,13 +111,38 @@ class TestDecisionAPIPersistence(TestCase):
         self.rec = self.rec_engine.generate_sku_recommendation(self.ctx, self.el, self.st, self.sim, self.val, self.opt, self.prio)
         self.exp = self.exp_engine.explain_sku_decision(self.ctx, self.rec, self.el, self.st, self.sim, self.val, self.opt, self.prio)
 
+    def _decision_payload(self):
+        return {
+            'recommendation': self.rec,
+            'explanation': self.exp,
+            'assessment_run_id': str(self.csv_run.id),
+        }
+
+    def test_decision_api_requires_workspace_and_published_csv_run(self):
+        anonymous = APIClient()
+        self.assertEqual(
+            anonymous.get(reverse('decision_list_create_v1')).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.assertEqual(
+            anonymous.post(
+                reverse('decision_list_create_v1'), data=json.dumps(self._decision_payload()),
+                content_type='application/json',
+            ).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        no_run = self.client.post(
+            reverse('decision_list_create_v1'),
+            data=json.dumps({'recommendation': self.rec, 'explanation': self.exp}),
+            content_type='application/json',
+        )
+        self.assertEqual(no_run.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(no_run.json()['error']['code'], 'ASSESSMENT_RUN_REQUIRED')
+
     def test_post_decision_persistence(self):
         """AC-01, AC-02, AC-03, AC-11: Persists recommendation & explanation payload via POST API idempotently."""
-        payload = {
-            "recommendation": self.rec,
-            "explanation": self.exp,
-            "dataset_version": "v1.0"
-        }
+        payload = {**self._decision_payload(), 'dataset_version': 'v1.0'}
 
         response = self.client.post(
             reverse('decision_list_create_v1'),
@@ -129,10 +181,11 @@ class TestDecisionAPIPersistence(TestCase):
     def test_get_and_list_decisions_with_filtering(self):
         """AC-04, AC-05: Retrieves single decision and lists decisions with filtering."""
         # Create decision
-        payload = {"recommendation": self.rec, "explanation": self.exp}
-        self.client.post(reverse('decision_list_create_v1'), data=json.dumps(payload), content_type='application/json')
-
-        dec_id = self.rec["recommendation_id"]
+        response = self.client.post(
+            reverse('decision_list_create_v1'), data=json.dumps(self._decision_payload()), content_type='application/json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        dec_id = response.json()['decision_id']
 
         # 1. GET /api/v1/decisions/{decision_id}/
         detail_res = self.client.get(reverse('decision_detail_v1', kwargs={'decision_id': dec_id}))
@@ -153,6 +206,9 @@ class TestDecisionAPIPersistence(TestCase):
         DecisionRecord.objects.create(
             decision_id='DECISION-MISSING-PROJECTION',
             sku='SKU_MISSING_PROJECTION',
+            workspace_id=self.workspace.id,
+            assessment_run=self.csv_run,
+            source_key='CSV',
             priority_tier='P2',
             status='RECOMMENDED',
             action_parameters={'projection': {'status': 'UNAVAILABLE'}},
@@ -169,7 +225,9 @@ class TestDecisionAPIPersistence(TestCase):
         decision = DecisionRecord.objects.create(
             decision_id='DECISION-MERCHANT-OPTIONS',
             sku='SKU-OPTIONS',
-            workspace_id=1,
+            workspace_id=self.workspace.id,
+            assessment_run=self.csv_run,
+            source_key='CSV',
             action_parameters={
                 'merchant_option_set': {
                     'version': 'MERCHANT_DECISION_OPTIONS_V1',
@@ -195,8 +253,11 @@ class TestDecisionAPIPersistence(TestCase):
 
     def test_patch_status_transition_and_audit(self):
         """AC-06, AC-07, AC-08: Tests status lifecycle transitions and immutable audit event logging."""
-        self.client.post(reverse('decision_list_create_v1'), data=json.dumps({"recommendation": self.rec, "explanation": self.exp}), content_type='application/json')
-        dec_id = self.rec["recommendation_id"]
+        created = self.client.post(
+            reverse('decision_list_create_v1'), data=json.dumps(self._decision_payload()), content_type='application/json',
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        dec_id = created.json()['decision_id']
 
         # Valid Transition: RECOMMENDED -> REVIEWED
         patch_res = self.client.patch(
@@ -237,7 +298,8 @@ class TestDecisionAPIPersistence(TestCase):
 
     def test_rejection_records_plain_merchant_reason_as_structured_audit_data(self):
         decision = DecisionRecord.objects.create(
-            decision_id='DECISION-FEEDBACK', sku='SKU-FEEDBACK', status='RECOMMENDED',
+            decision_id='DECISION-FEEDBACK', workspace_id=self.workspace.id, sku='SKU-FEEDBACK',
+            assessment_run=self.csv_run, source_key='CSV', status='RECOMMENDED',
         )
         response = self.client.patch(
             reverse('decision_status_update_v1', kwargs={'decision_id': decision.decision_id}),
@@ -264,7 +326,10 @@ class TestDecisionAPIPersistence(TestCase):
         }
         decision = DecisionRecord.objects.create(
             decision_id='MODEL-RUNTIME-GUARD',
+            workspace_id=self.workspace.id,
             sku='SKU-MODEL-GUARD',
+            assessment_run=self.csv_run,
+            source_key='CSV',
             status='ACCEPTED',
             action_parameters={'model_runtime_required': True},
         )

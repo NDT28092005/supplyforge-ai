@@ -86,6 +86,10 @@ class SHAPExplanationEngine:
         self.model = None
         self.explainer = None
         self.base_values = None
+        # The default schema remains the minimum contract for callers.  A
+        # packaged model can declare additional features, which are retained
+        # in the exact order used during training.
+        self.feature_names = list(self.REQUIRED_FEATURES)
         self._initialize_engine(model_path)
 
     def _initialize_engine(self, model_path: Optional[str] = None) -> None:
@@ -95,7 +99,20 @@ class SHAPExplanationEngine:
         if os.path.exists(m_path):
             try:
                 with open(m_path, 'rb') as f:
-                    self.model = pickle.load(f)
+                    loaded_artifact = pickle.load(f)
+                # The deployed artifact is a metadata envelope.  Passing the
+                # envelope itself to TreeExplainer silently forces the engine
+                # onto its synthetic fallback.  Only the estimator is valid
+                # input for TreeSHAP.
+                if isinstance(loaded_artifact, dict) and "model" in loaded_artifact:
+                    self.model = loaded_artifact["model"]
+                    feature_columns = loaded_artifact.get("feature_cols")
+                    if isinstance(feature_columns, list) and all(
+                        isinstance(name, str) and name for name in feature_columns
+                    ):
+                        self.feature_names = list(feature_columns)
+                else:
+                    self.model = loaded_artifact
                 logger.info("Successfully loaded frozen XGBoost model from %s", m_path)
             except Exception as e:
                 logger.warning("Could not load model from %s: %s. Using fallback classifier.", m_path, e)
@@ -110,7 +127,7 @@ class SHAPExplanationEngine:
                 num_class=4,
                 random_state=42
             )
-            dummy_X = np.random.rand(40, len(self.REQUIRED_FEATURES))
+            dummy_X = np.random.rand(40, len(self.feature_names))
             dummy_y = np.random.choice([0, 1, 2, 3], size=40)
             self.model.fit(dummy_X, dummy_y)
 
@@ -134,13 +151,20 @@ class SHAPExplanationEngine:
         # Temporal safety guardrail check
         self.orchestrator.validate_temporal_safety(list(feature_df.columns))
 
-        # Check for missing required features
+        # The core contract is mandatory.  Extra columns defined in a frozen
+        # model are added as explicit zero defaults only for compatibility
+        # with legacy callers that predate FV-2.0; the current snapshot
+        # pipeline provides all of them.
         missing = [col for col in self.REQUIRED_FEATURES if col not in feature_df.columns]
         if missing:
             raise SHAPExplanationEngineError(f"Missing required model features for SHAP calculation: {missing}")
 
-        # Ensure correct feature order matching Risk Model
-        cleaned_df = feature_df[self.REQUIRED_FEATURES].copy()
+        cleaned_df = feature_df.copy()
+        for feature_name in self.feature_names:
+            if feature_name not in cleaned_df.columns:
+                cleaned_df[feature_name] = 0.0
+        # Ensure the exact order used by the frozen estimator.
+        cleaned_df = cleaned_df[self.feature_names].copy()
 
         # Handle NaN/Inf values gracefully
         if cleaned_df.isna().sum().sum() > 0 or np.isinf(cleaned_df.values).any():
@@ -167,7 +191,7 @@ class SHAPExplanationEngine:
                     elif isinstance(ev, (int, float)):
                         base_vals = [float(ev)] * 4
 
-                return raw_shap, base_vals
+                return self._normalise_shap_values(raw_shap, X_matrix.shape[0]), base_vals
             except Exception as e:
                 logger.error("SHAP TreeExplainer calculation error: %s. Using fallback computation.", e)
 
@@ -185,6 +209,31 @@ class SHAPExplanationEngine:
                     dummy_shap[s_idx, c_idx, f_idx] = contrib
 
         return dummy_shap, [0.35, 0.25, 0.25, 0.15]
+
+    def _normalise_shap_values(self, raw_shap: Any, sample_count: int) -> np.ndarray:
+        """Normalize SHAP's version-dependent multiclass layouts.
+
+        SHAP has used both a list-per-class layout and two different 3D array
+        layouts.  The rest of this engine uses one stable shape:
+        ``(samples, classes, features)``.
+        """
+        feature_count = len(self.feature_names)
+        if isinstance(raw_shap, list):
+            arrays = [np.asarray(item) for item in raw_shap]
+            if len(arrays) == 4 and all(item.ndim == 2 for item in arrays):
+                return np.stack(arrays, axis=1)
+
+        values = np.asarray(raw_shap)
+        if values.ndim == 3:
+            if values.shape == (sample_count, 4, feature_count):
+                return values
+            if values.shape == (sample_count, feature_count, 4):
+                return np.transpose(values, (0, 2, 1))
+            if values.shape == (4, sample_count, feature_count):
+                return np.transpose(values, (1, 0, 2))
+        raise SHAPExplanationEngineError(
+            f"Unsupported SHAP value shape {values.shape}; expected a four-class explanation."
+        )
 
     def explain_sku(
         self,
@@ -220,17 +269,17 @@ class SHAPExplanationEngine:
                 if raw_shap.shape[1] == 4:
                     sample_shap = raw_shap[0, class_idx, :]
                 else:
-                    sample_shap = raw_shap[class_idx, 0, :]
+                    sample_shap = raw_shap[0, class_idx, :]
             elif raw_shap.ndim == 2:
                 sample_shap = raw_shap[0, :]
             else:
-                sample_shap = np.zeros(len(self.REQUIRED_FEATURES))
+                sample_shap = np.zeros(len(self.feature_names))
         else:
             sample_shap = np.zeros(len(self.REQUIRED_FEATURES))
 
         # Build feature contribution list
         contributions = []
-        for idx, feat_name in enumerate(self.REQUIRED_FEATURES):
+        for idx, feat_name in enumerate(self.feature_names):
             f_val = float(valid_df.iloc[0, idx])
             s_val = float(sample_shap[idx]) if idx < len(sample_shap) else 0.0
             
@@ -303,10 +352,10 @@ class SHAPExplanationEngine:
             elif isinstance(raw_shap, np.ndarray) and raw_shap.ndim == 2:
                 sample_shap = raw_shap[idx, :]
             else:
-                sample_shap = np.zeros(len(self.REQUIRED_FEATURES))
+                sample_shap = np.zeros(len(self.feature_names))
 
             contributions = []
-            for f_idx, feat_name in enumerate(self.REQUIRED_FEATURES):
+            for f_idx, feat_name in enumerate(self.feature_names):
                 f_val = float(valid_df.iloc[idx, f_idx])
                 s_val = float(sample_shap[f_idx]) if f_idx < len(sample_shap) else 0.0
                 direction = "INCREASES_RISK" if s_val > 0 else ("DECREASES_RISK" if s_val < 0 else "NEUTRAL")

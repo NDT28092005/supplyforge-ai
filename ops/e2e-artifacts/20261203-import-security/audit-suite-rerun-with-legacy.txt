@@ -1,0 +1,178 @@
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+Found 19 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: corsheaders, django_prometheus, messages, rest_framework, staticfiles
+  Apply all migrations: admin, auth, contenttypes, sessions, supplyforge
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying sessions.0001_initial... OK
+  Applying supplyforge.0001_initial... OK
+  Applying supplyforge.0002_workspace_gemini_api_key... OK
+  Applying supplyforge.0003_user_phone... OK
+  Applying supplyforge.0004_shopeeconnection_shopeeorder_shopeeorderitem_and_more... OK
+  Applying supplyforge.0005_ingestionsession... OK
+  Applying supplyforge.0006_ingestionsession_dataset_profile_json_and_more... OK
+  Applying supplyforge.0007_ingestionsession_column_mapping_json... OK
+  Applying supplyforge.0008_ingestionsession_schema_validation_json_and_more... OK
+  Applying supplyforge.0009_ingestionsession_data_quality_json_and_more... OK
+  Applying supplyforge.0010_ingestionsession_canonical_sku_count_and_more... OK
+  Applying supplyforge.0011_ingestionsession_dataset_version_and_more... OK
+  Applying supplyforge.0012_ingestionsession_freshness_days_and_more... OK
+  Applying supplyforge.0013_ingestionsession_ingestion_history_json_and_more... OK
+  Applying supplyforge.0014_ingestionsession_consolidated_quality_json... OK
+  Applying supplyforge.0015_ingestionsession_data_readiness_json_and_more... OK
+  Applying supplyforge.0016_ingestionsession_slow_moving_features_json... OK
+  Applying supplyforge.0017_ingestionsession_demand_pattern_json... OK
+  Applying supplyforge.0018_ingestionsession_risk_features_json... OK
+  Applying supplyforge.0019_ingestionsession_risk_feature_matrix_json... OK
+  Applying supplyforge.0020_ingestionsession_risk_scores_json... OK
+  Applying supplyforge.0021_ingestionsession_risk_classifications_json... OK
+  Applying supplyforge.0022_ingestionsession_risk_prioritized_queue_json... OK
+  Applying supplyforge.0023_ingestionsession_feature_readiness_certificate_json... OK
+  Applying supplyforge.0024_ingestionsession_feature_snapshot_metadata_json... OK
+  Applying supplyforge.0025_ingestionsession_module02_acceptance_json... OK
+  Applying supplyforge.0026_ingestionsession_risk_model_predictions_json... OK
+  Applying supplyforge.0027_ingestionsession_m3_risk_scores_json... OK
+  Applying supplyforge.0028_ingestionsession_m3_risk_classifications_json... OK
+  Applying supplyforge.0029_ingestionsession_m3_probability_calibration_json... OK
+  Applying supplyforge.0030_ingestionsession_m3_risk_diagnostics_json... OK
+  Applying supplyforge.0031_ingestionsession_m3_risk_assessments_json... OK
+  Applying supplyforge.0032_slowmovingriskassessment... OK
+  Applying supplyforge.0033_riskmonitoringrun... OK
+  Applying supplyforge.0034_riskexplanationrecord... OK
+  Applying supplyforge.0035_capitalexposureanalysisrecord_and_more... OK
+  Applying supplyforge.0036_decisionrecord_decisionexplanationrecord_and_more... OK
+  Applying supplyforge.0037_copilotauditlog_copilotconversation_and_more... OK
+  Applying supplyforge.0038_archiveddataset... OK
+  Applying supplyforge.0039_ingestionsession_processed_storage_path_and_more... OK
+  Applying supplyforge.0040_ingestionsession_dataset_consistency_json_and_more... OK
+  Applying supplyforge.0041_ingestionsession_error_code_and_more... OK
+  Applying supplyforge.0042_user_email_verification_code_and_more... OK
+  Applying supplyforge.0043_alter_refreshtoken_token... OK
+  Applying supplyforge.0044_user_password_reset_code_and_more... OK
+  Applying supplyforge.0045_actionplanrecord... OK
+  Applying supplyforge.0046_actionplanrecord_actual_recovery_value_and_more... OK
+  Applying supplyforge.0047_notificationrecord... OK
+  Applying supplyforge.0048_modelversion_alter_user_status_backgroundjob_and_more... OK
+  Applying supplyforge.0049_ingestionsession_s3_multipart_metadata... OK
+  Applying supplyforge.0050_datasetversion... OK
+  Applying supplyforge.0051_alter_datasetversion_status... OK
+  Applying supplyforge.0052_mlops_governance_and_immutable_snapshots... OK
+  Applying supplyforge.0053_decisionrecord_workspace_id... OK
+  Applying supplyforge.0061_capital_analysis_unique_dataset... OK
+  Applying supplyforge.0062_p1_query_path_indexes... OK
+  Applying supplyforge.0063_ingestionsession_archived_status... OK
+  Applying supplyforge.0064_action_plan_operational_queue... OK
+  Applying supplyforge.0065_action_plan_assignment_and_sales_outcomes... OK
+  Applying supplyforge.0066_alter_backgroundjob_current_stage_and_more... OK
+  Applying supplyforge.0067_erp_sku_mapping_governance... OK
+  Applying supplyforge.0068_integration_operational_risk_snapshot... OK
+  Applying supplyforge.0069_temporal_demand_contract_fields... OK
+  Applying supplyforge.0070_temporal_shadow_prediction... OK
+  Applying supplyforge.0071_temporal_source_lineage_and_inventory_evidence... OK
+  Applying supplyforge.0072_temporal_promotion_and_action_observation... OK
+  Applying supplyforge.0073_action_plan_execution_parameters... OK
+  Applying supplyforge.0074_decision_status_policy_states... OK
+  Applying supplyforge.0075_tenant_deletion_audit... OK
+  Applying supplyforge.0076_scope_legacy_operational_facts_to_workspace... OK
+  Applying supplyforge.0077_actionplan_execution_pricing_procurement... OK
+  Applying supplyforge.0078_commerce_marketplace_integrations... OK
+  Applying supplyforge.0079_remove_marketplace_integrations... OK
+  Applying supplyforge.0080_slow_moving_operational_runs... OK
+  Applying supplyforge.0081_slow_moving_accuracy_cohorts... OK
+  Applying supplyforge.0082_odoo_priority_score_not_probability... OK
+  Applying supplyforge.0083_slow_moving_odoo_outcome_cohorts... OK
+  Applying supplyforge.0084_demand_return_event... OK
+  Applying supplyforge.0085_slow_moving_quality_confounders... OK
+  Applying supplyforge.0086_slow_moving_model_shadow_diagnostics... OK
+  Applying supplyforge.0087_decision_operational_lineage... OK
+  Applying supplyforge.0088_action_plan_scope_lock... OK
+  Applying supplyforge.0089_decision_and_procurement_portfolio_runs... OK
+  Applying supplyforge.0090_decision_cursor_priority_index... OK
+  Applying supplyforge.0091_decision_typed_projection_queue... OK
+  Applying supplyforge.0092_action_plan_override_reason_code... OK
+  Applying supplyforge.0093_decision_review_weekly_actions_and_outcome_closeout... OK
+  Applying supplyforge.0094_slow_moving_alert_trust_context... OK
+  Applying supplyforge.0095_slow_moving_typed_queue_projection... OK
+  Applying supplyforge.0096_odoo_slow_moving_typed_queue_projection... OK
+System check identified no issues (0 silenced).
+test_imp_001_profiles_valid_csv_and_persists_only_in_temporary_root (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_001_profiles_valid_csv_and_persists_only_in_temporary_root) ... {"timestamp":"2026-12-03T17:07:42.169+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"18043acb-c037-4af5-bb16-ca8dd9451e48","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":17.93}
+ok
+test_imp_002_same_action_key_returns_existing_session_without_duplicate (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_002_same_action_key_returns_existing_session_without_duplicate) ... {"timestamp":"2026-12-03T17:07:42.188+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"879aa501-34ec-44ec-a430-1abad8293d36","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":10.95}
+{"timestamp":"2026-12-03T17:07:42.193+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"57516444-6d96-4e5b-9e3b-cb26f951c2a5","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":4.59}
+ok
+test_imp_003_requires_authenticated_tenant_context (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_003_requires_authenticated_tenant_context) ... {"timestamp":"2026-12-03T17:07:42.200+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"3f560b12-eaf8-4292-bb58-0e754cea3da5","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":401,"duration_ms":0.91}
+ok
+test_imp_004_rejects_client_attempt_to_switch_workspace (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_004_rejects_client_attempt_to_switch_workspace) ... {"timestamp":"2026-12-03T17:07:42.207+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"a40c807f-da3e-4fd6-81d2-84845426ae60","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":403,"duration_ms":2.79}
+ok
+test_imp_005_blocks_second_tenant_from_reading_first_tenant_session (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_005_blocks_second_tenant_from_reading_first_tenant_session) ... {"timestamp":"2026-12-03T17:07:42.223+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"36ff020d-5e89-420b-87bc-48ec2f7325b2","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":10.32}
+{"timestamp":"2026-12-03T17:07:42.228+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"784bfaf6-f68e-4ac5-b47a-c0c92dcddb83","event":"http_request_completed","method":"GET","path":"/api/v2/ingestion/sessions/dd82fa2e-0a5a-4311-9f03-20d6de445781","status_code":403,"duration_ms":4.15}
+ok
+test_imp_006_rejects_empty_binary_duplicate_header_and_missing_sku_header (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_006_rejects_empty_binary_duplicate_header_and_missing_sku_header) ... {"timestamp":"2026-12-03T17:07:42.242+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"8718ab17-b162-44f9-85b2-4f7c250cc53c","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":400,"duration_ms":6.69}
+{"timestamp":"2026-12-03T17:07:42.252+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"0b7b6838-25e5-4dd6-859e-757f53817a9f","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":400,"duration_ms":8.94}
+{"timestamp":"2026-12-03T17:07:42.264+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"6e6a63f8-eff7-4887-8a0a-4b5dc42c8918","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":400,"duration_ms":11.06}
+{"timestamp":"2026-12-03T17:07:42.275+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"74894088-beed-4527-a999-7f309b0ec79c","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":400,"duration_ms":9.8}
+ok
+test_imp_007_profiles_unicode_and_quoted_comma (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_007_profiles_unicode_and_quoted_comma) ... {"timestamp":"2026-12-03T17:07:42.292+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"3175f7df-2028-48f3-8ad5-5b329559fc5b","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":9.41}
+ok
+test_imp_007b_strips_utf8_bom_from_first_header (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_007b_strips_utf8_bom_from_first_header)
+UTF-8 BOM is encoding metadata, not part of the canonical header. ... {"timestamp":"2026-12-03T17:07:42.306+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"67be340d-ec5d-42bd-b4f7-ab063cb7b090","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":7.53}
+expected failure
+test_imp_008_rejects_invalid_session_type_without_creating_session (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_008_rejects_invalid_session_type_without_creating_session) ... {"timestamp":"2026-12-03T17:07:42.314+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"02c42e69-be4a-416d-b276-226133498951","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":400,"duration_ms":2.64}
+ok
+test_imp_009_sanitizes_filename_before_local_storage (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_009_sanitizes_filename_before_local_storage) ... {"timestamp":"2026-12-03T17:07:42.328+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"d08c3287-b1ce-4b74-b880-b2e908eee6a5","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":9.15}
+ok
+test_imp_010_profiles_semicolon_csv_with_correct_row_shape (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_010_profiles_semicolon_csv_with_correct_row_shape)
+A detected semicolon delimiter must also be used by the profiler. ... {"timestamp":"2026-12-03T17:07:42.341+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"2bad4cbc-4608-4abc-a5cb-90a36efe2243","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":7.48}
+expected failure
+test_imp_011_preserves_rfc4180_quoted_newline_through_import (supplyforge.tests.test_e2e_import_security_audit.CSVImportEndToEndAuditTests.test_imp_011_preserves_rfc4180_quoted_newline_through_import)
+A valid quoted newline must remain one transaction row after processing. ... {"timestamp":"2026-12-03T17:07:42.354+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"144c6a08-c1fa-4fdf-8338-dabc6f7a1342","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":7.62}
+{"timestamp":"2026-12-03T17:07:42.359+00:00","level":"INFO","logger":"supplyforge.views.ingestion","message":"Import validation rejected for user 1: Không có dòng dữ liệu hợp lệ để thay thế bộ dữ liệu hiện tại.","request_id":"19bfeba8-e327-4bf8-863c-33d56dc40a44"}
+{"timestamp":"2026-12-03T17:07:42.360+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"19bfeba8-e327-4bf8-863c-33d56dc40a44","event":"http_request_completed","method":"POST","path":"/api/v1/import/process","status_code":400,"duration_ms":5.64}
+expected failure
+test_sec_005_anonymous_legacy_product_sync_must_be_denied (supplyforge.tests.test_e2e_import_security_audit.LegacyEndpointAccessAuditTests.test_sec_005_anonymous_legacy_product_sync_must_be_denied) ... /home/tungn/supplyforge-ai/backend/.venv/lib/python3.11/site-packages/django/db/models/fields/__init__.py:1655: RuntimeWarning: DateTimeField Product.created_at received a naive datetime (2026-12-04 00:07:42.366504) while time zone support is active.
+  warnings.warn(
+/home/tungn/supplyforge-ai/backend/.venv/lib/python3.11/site-packages/django/db/models/fields/__init__.py:1655: RuntimeWarning: DateTimeField Product.updated_at received a naive datetime (2026-12-04 00:07:42.366512) while time zone support is active.
+  warnings.warn(
+{"timestamp":"2026-12-03T17:07:42.368+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"725bcb9e-05bf-46db-8df3-f6c9ebf0183c","event":"http_request_completed","method":"POST","path":"/api/v1/sync/products","status_code":200,"duration_ms":3.11}
+expected failure
+test_sec_006_anonymous_legacy_order_sync_must_be_denied (supplyforge.tests.test_e2e_import_security_audit.LegacyEndpointAccessAuditTests.test_sec_006_anonymous_legacy_order_sync_must_be_denied) ... /home/tungn/supplyforge-ai/backend/.venv/lib/python3.11/site-packages/django/db/models/fields/__init__.py:1655: RuntimeWarning: DateTimeField Order.updated_at received a naive datetime (2026-12-04 00:07:42.374880) while time zone support is active.
+  warnings.warn(
+{"timestamp":"2026-12-03T17:07:42.376+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"04cb0421-bd14-4e34-94f4-e82bf35f4b7c","event":"http_request_completed","method":"POST","path":"/api/v1/sync/orders","status_code":200,"duration_ms":2.92}
+expected failure
+test_sec_007_dss_cache_must_not_cross_tenant_boundaries (supplyforge.tests.test_e2e_import_security_audit.LegacyEndpointAccessAuditTests.test_sec_007_dss_cache_must_not_cross_tenant_boundaries) ... {"timestamp":"2026-12-03T17:07:42.393+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"4d0e15bd-6a43-4176-b11a-199fb96753a3","event":"http_request_completed","method":"POST","path":"/api/v1/dss/upload","status_code":200,"duration_ms":10.48}
+{"timestamp":"2026-12-03T17:07:42.396+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"0b879936-2422-425e-9cc8-3cc774ba2e3d","event":"http_request_completed","method":"GET","path":"/api/v1/dss/sku/LEGACY-DSS-SECRET","status_code":200,"duration_ms":1.8}
+expected failure
+test_sec_001_anonymous_risk_export_must_not_disclose_tenant_a_record (supplyforge.tests.test_e2e_import_security_audit.PublicDataExposureAuditTests.test_sec_001_anonymous_risk_export_must_not_disclose_tenant_a_record) ... {"timestamp":"2026-12-03T17:07:42.405+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"ac305102-ec98-4650-a890-980ad968e82b","event":"http_request_completed","method":"GET","path":"/api/v1/export/risk","status_code":200,"duration_ms":3.61}
+expected failure
+test_sec_002_export_must_neutralize_spreadsheet_formula_cells (supplyforge.tests.test_e2e_import_security_audit.PublicDataExposureAuditTests.test_sec_002_export_must_neutralize_spreadsheet_formula_cells) ... {"timestamp":"2026-12-03T17:07:42.414+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"accd82fd-d514-4d89-b933-b9e9a0edbb91","event":"http_request_completed","method":"GET","path":"/api/v1/export/risk","status_code":200,"duration_ms":2.78}
+expected failure
+test_sec_003_anonymous_capital_analysis_read_must_be_denied (supplyforge.tests.test_e2e_import_security_audit.PublicDataExposureAuditTests.test_sec_003_anonymous_capital_analysis_read_must_be_denied) ... {"timestamp":"2026-12-03T17:07:42.421+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"632b676b-79de-4126-9219-18df97b9e660","event":"http_request_completed","method":"GET","path":"/api/capital-exposure/analyses/3d389881-3351-47ea-bcf6-3b7085058230/summary","status_code":200,"duration_ms":2.07}
+expected failure
+test_sec_004_anonymous_explanation_read_must_be_denied (supplyforge.tests.test_e2e_import_security_audit.PublicDataExposureAuditTests.test_sec_004_anonymous_explanation_read_must_be_denied) ... {"timestamp":"2026-12-03T17:07:42.433+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"73828390-4b1f-44e5-a958-2ec1eb2494c6","event":"http_request_completed","method":"GET","path":"/api/explanations/AUDIT-PRIVATE-EXPLANATION","status_code":200,"duration_ms":5.19}
+expected failure
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.290s
+
+OK (expected failures=10)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...

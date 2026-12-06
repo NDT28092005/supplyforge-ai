@@ -1,0 +1,23 @@
+[
+    {
+        "service": "sf-staging-api",
+        "desired": 1,
+        "running": 1,
+        "pending": 0,
+        "deployments": "IN_PROGRESS"
+    },
+    {
+        "service": "sf-staging-worker",
+        "desired": 1,
+        "running": 1,
+        "pending": 0,
+        "deployments": "COMPLETED"
+    },
+    {
+        "service": "sf-staging-evaluation-prometheus",
+        "desired": 1,
+        "running": 1,
+        "pending": 0,
+        "deployments": "COMPLETED"
+    }
+]

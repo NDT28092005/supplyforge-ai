@@ -4,20 +4,20 @@
   <!-- 1. TIÊU ĐỀ TRANG                                                   -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <div data-motion="header"
-    class="operations-hero bg-white border border-slate-200 p-6 sm:p-8 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    class="operations-hero risk-hero bg-white border border-slate-200 p-6 sm:p-8 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div class="space-y-1">
       <h1 class="font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
-        Đánh giá rủi ro tồn kho
+        SKU bán chậm cần xử lý
       </h1>
       <p class="text-slate-500 text-sm font-normal">
-        Hệ thống tự động phát hiện các sản phẩm bán chậm và phân tích các nguyên nhân ảnh hưởng tới tốc độ tiêu thụ.
+        Xếp ưu tiên theo tín hiệu bán hàng và tồn kho để đội ngũ biết nên xem SKU nào trước.
       </p>
     </div>
   </div>
 
-  <section class="rounded-2xl border border-indigo-100 bg-[linear-gradient(115deg,#f8fbff_0%,#eef5ff_56%,#f7f5ff_100%)] px-5 py-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+  <section class="risk-source-bar rounded-2xl border border-indigo-100 px-5 py-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
     <div>
-      <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-700">Nguồn phân tích</p>
+      <p class="text-xs font-semibold text-indigo-700">Nguồn dữ liệu</p>
       <p class="mt-1 text-sm text-slate-600">Chọn một nguồn duy nhất cho từng lần xem để không pha trộn dữ liệu nghiên cứu với dữ liệu vận hành.</p>
     </div>
     <div class="flex w-full flex-col gap-2 min-w-0 lg:w-auto lg:min-w-[18rem] sm:flex-row">
@@ -41,7 +41,7 @@
   <div *ngIf="dataState === 'error'" role="alert" class="bg-rose-50 border border-rose-200 rounded-2xl p-8 text-center space-y-3">
     <h3 class="text-base font-bold text-rose-900">Chưa thể tải đánh giá rủi ro</h3>
     <p class="text-xs sm:text-sm text-rose-700">{{ loadError }}</p>
-    <button (click)="loadRealAssessments()" class="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-semibold text-xs transition-all cursor-pointer">Thử tải lại</button>
+    <button (click)="loadRealAssessments()" class="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-semibold text-xs transition-colors cursor-pointer">Thử tải lại</button>
   </div>
 
   <!-- Thông báo khi chưa có dữ liệu -->
@@ -55,7 +55,7 @@
           : 'Hiện chưa có SKU nào đủ điều kiện. Hãy nạp lịch sử đơn hàng hợp lệ và ảnh chụp tồn kho đã xác minh.') }}
     </p>
     <button *ngIf="sourceMode === 'CSV'" (click)="goToImport()"
-      class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-all cursor-pointer inline-block">
+      class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer inline-block">
       Nạp tệp CSV
     </button>
   </div>
@@ -63,14 +63,16 @@
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <!-- 2. BẢNG DANH SÁCH ĐÁNH GIÁ RỦI RO (MAIN TABLE)                      -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div *ngIf="dataState === 'ready'" data-motion="table" class="bg-white border border-slate-200 p-6 rounded-2xl space-y-5">
+  <div *ngIf="dataState === 'ready'" data-motion="table" class="risk-workbench bg-white border border-slate-200 p-6 rounded-2xl space-y-5">
 
-    <div *ngIf="sourceMode === 'CSV' && sourceMetadata" class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sky-800">
-      <strong class="shrink-0 text-sky-950">CSV đang dùng</strong>
-      <span class="min-w-0 flex-1 truncate">{{ sourceMetadata.dataset_version || 'Chưa có phiên bản' }} · Dữ liệu đến {{ sourceMetadata.analysis_as_of || 'chưa xác định' }} · {{ sourceMetadata.summary?.eligible_skus || 0 }}/{{ sourceMetadata.summary?.total_skus_considered || 0 }} SKU đủ điều kiện đánh giá.</span>
-      <span *ngIf="sourceMetadata.status !== 'COMPLETED'" class="ml-auto shrink-0 font-semibold text-amber-800">Chờ phân tích hoàn tất</span>
-      <p class="w-full pt-1 text-sky-700">Chỉ dùng đơn hoàn tất, đã trừ hoàn trả theo SKU và tồn kho đã xác minh; kết quả là điểm ưu tiên xử lý, không phải xác suất dự báo.</p>
-      <p class="w-full border-t border-sky-200 pt-2 text-sky-800"><strong>Trạng thái kiểm chứng:</strong> {{ qualityStateLabel }}. {{ qualityStateDetail }}</p>
+    <div *ngIf="sourceMode === 'CSV' && sourceMetadata" class="risk-source-meta rounded-xl border px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+      <strong class="shrink-0">CSV đang dùng</strong>
+      <span>Phiên bản <bdi>{{ sourceMetadata.dataset_version || 'đang chuẩn bị' }}</bdi></span>
+      <span>Dữ liệu đến <bdi>{{ sourceMetadata.analysis_as_of || 'đang xác nhận' }}</bdi></span>
+      <span><bdi>{{ sourceMetadata.summary?.eligible_skus || 0 }}/{{ sourceMetadata.summary?.total_skus_considered || 0 }}</bdi> SKU đủ điều kiện</span>
+      <span *ngIf="sourceMetadata.status !== 'COMPLETED'" class="risk-source-meta__state">Đang hoàn tất phân tích</span>
+      <p class="w-full pt-1">Chỉ dùng đơn hoàn tất, đã trừ hoàn trả theo SKU và tồn kho đã xác minh. Điểm này dùng để xếp thứ tự xử lý, không phải xác suất dự báo.</p>
+      <p class="risk-source-meta__quality w-full border-t pt-2"><strong>Kiểm chứng cảnh báo</strong> {{ qualityStateLabel }}. {{ qualityStateDetail }}</p>
     </div>
 
     <div *ngIf="sourceMode === 'ODOO' && sourceMetadata" class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sky-800">
@@ -81,15 +83,15 @@
       <p class="w-full border-t border-sky-200 pt-2 text-sky-800"><strong>Trạng thái kiểm chứng:</strong> {{ qualityStateLabel }}. {{ qualityStateDetail }}</p>
     </div>
 
-    <section *ngIf="qualityReport" class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4" aria-label="Chất lượng cảnh báo bán chậm">
+    <section *ngIf="qualityReport" class="risk-evidence-panel rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4" aria-label="Chất lượng cảnh báo bán chậm">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">Kiểm chứng cảnh báo</p>
+          <p class="text-xs font-semibold text-slate-500">Kiểm chứng cảnh báo</p>
           <h2 class="mt-1 text-sm font-bold text-slate-900">{{ qualityStateLabel }}</h2>
           <p class="mt-1 text-xs leading-5 text-slate-600">Đo trên nhu cầu bán ròng 60 ngày sau thời điểm cảnh báo. Đây không phải kết luận về vốn còn bị đọng hoặc hiệu quả của một hành động.</p>
         </div>
-        <span class="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold"
-          [ngClass]="qualityReport.state === 'NOTIFICATION_ELIGIBLE' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : qualityReport.state === 'ROLLBACK_REQUIRED' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-800'">
+        <span class="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-medium"
+          [ngClass]="qualityReport.state === 'NOTIFICATION_ELIGIBLE' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : qualityReport.state === 'ROLLBACK_REQUIRED' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-slate-100 text-slate-700'">
           {{ qualityReport.notification?.delivery_mode === 'PROACTIVE' ? 'Có thể gửi nhắc việc' : 'Chỉ hiển thị trong hàng đợi' }}
         </span>
       </div>
@@ -132,17 +134,17 @@
         </div>
       </div>
 
-      <div *ngIf="!isQualityPublishable" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
-        Chưa công bố phần trăm chất lượng vì chưa đủ tối thiểu 100 SKU outcome sạch, 30 cảnh báo cao/rất cao và 3 đợt quyết định. Điểm ưu tiên hiện tại không phải xác suất.
+      <div *ngIf="!isQualityPublishable" class="quality-tracking-note rounded-lg border px-3 py-2 text-xs leading-5">
+        Giai đoạn theo dõi đang chạy. Chỉ số chất lượng sẽ được công bố khi có ít nhất 100 SKU outcome sạch, 30 cảnh báo cao/rất cao và 3 đợt quyết định. Điểm ưu tiên hiện tại không phải xác suất.
       </div>
 
       <div *ngIf="failedQualityGates.length" class="border-t border-slate-200 pt-3">
-        <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Điều kiện chưa đạt</p>
-        <p class="mt-1 text-xs text-slate-600">{{ failedQualityGates.length }} điều kiện chưa đạt. Hệ thống vẫn giữ cảnh báo trong hàng đợi và không tự gửi nhắc việc.</p>
+        <p class="text-xs font-semibold text-slate-500">Điều kiện chưa đạt</p>
+        <p class="mt-1 text-xs text-slate-600">Cảnh báo được giữ trong hàng đợi để theo dõi và không tự gửi nhắc việc cho đến khi các điều kiện kiểm chứng hoàn tất.</p>
       </div>
 
       <div *ngIf="qualityCohorts.length" class="border-t border-slate-200 pt-3">
-        <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Xu hướng cohort gần đây</p>
+        <p class="text-xs font-semibold text-slate-500">Xu hướng cohort gần đây</p>
         <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div *ngFor="let cohort of qualityCohorts" class="rounded-lg border border-slate-200 bg-white p-2.5">
             <p class="font-mono text-[11px] text-slate-500">{{ cohort.decision_cutoff_date }}</p>
@@ -153,10 +155,10 @@
       </div>
     </section>
 
-    <section *ngIf="alertHealth" class="rounded-xl border border-slate-200 bg-white p-4" aria-label="Sức khỏe cảnh báo">
+    <section *ngIf="alertHealth" class="risk-evidence-panel rounded-xl border border-slate-200 bg-white p-4" aria-label="Sức khỏe cảnh báo">
       <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Sức khỏe cảnh báo</p>
+          <p class="text-xs font-semibold text-slate-500">Sức khỏe cảnh báo</p>
           <p class="mt-1 text-sm font-bold text-slate-900">Dữ liệu và việc cần xử lý</p>
           <p class="mt-1 text-xs text-slate-600">Giúp đội ngũ biết cần bổ sung dữ liệu hay giao việc trước; không phải kết luận về doanh thu.</p>
         </div>
@@ -190,37 +192,45 @@
       </div>
     </section>
 
+    <div class="risk-queue-heading flex flex-col gap-1 border-t border-slate-100 pt-5 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h2 class="text-base font-semibold text-slate-900">Hàng ưu tiên cần xem</h2>
+        <p class="mt-1 text-xs text-slate-500">Bắt đầu với SKU có tín hiệu bán chậm và nguy cơ vốn tồn đọng cao nhất</p>
+      </div>
+      <p class="font-mono text-xs text-slate-500">{{ criticalCount + highRiskCount }} SKU rủi ro cao</p>
+    </div>
+
     <!-- Bộ lọc & Công cụ tìm kiếm nâng cao (SEARCH-001, FILTER-001, SORT-001, EXPORT-001) -->
-    <div class="space-y-4 border-b border-slate-100 pb-4">
+    <div class="risk-controls space-y-4 border-b border-slate-100 pb-4">
       <!-- Hàng 1: Nút phân loại rủi ro nhanh & Nút xuất báo cáo -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
           <button (click)="setFilter('')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
             [ngClass]="selectedRiskFilter === '' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'">
             Tất cả ({{ totalCount }})
           </button>
 
           <button (click)="setFilter('HIGH_RISK')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border"
             [ngClass]="selectedRiskFilter === 'HIGH_RISK' ? 'bg-red-700 text-white border-red-700' : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'">
             Rủi ro cao ({{ highRiskCount }})
           </button>
 
           <button (click)="setFilter('CRITICAL')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border"
             [ngClass]="selectedRiskFilter === 'CRITICAL' ? 'bg-rose-900 text-white border-rose-900' : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'">
             Rủi ro rất cao ({{ criticalCount }})
           </button>
 
           <button (click)="setFilter('MEDIUM_RISK')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border"
             [ngClass]="selectedRiskFilter === 'MEDIUM_RISK' ? 'bg-amber-700 text-white border-amber-700' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'">
             Cần theo dõi ({{ watchCount }})
           </button>
 
           <button (click)="setFilter('LOW_RISK')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border"
             [ngClass]="selectedRiskFilter === 'LOW_RISK' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'">
             An toàn ({{ safeCount }})
           </button>
@@ -229,11 +239,11 @@
         <!-- EXPORT-001 Export Buttons -->
         <div class="flex items-center gap-2 shrink-0">
           <button (click)="exportReport('csv')"
-            class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer">
-            <span>Xuất trang hiện tại</span>
+            class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer">
+            <span>Xuất danh sách</span>
           </button>
           <button (click)="exportReport('excel')"
-            class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer">
+            class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer">
             <span>Xuất CSV (Excel)</span>
           </button>
         </div>
@@ -243,7 +253,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         <!-- Search Input -->
         <div class="col-span-1 sm:col-span-2">
-          <input type="text" [(ngModel)]="searchTerm" (keyup.enter)="onFiltersChanged()" (blur)="onFiltersChanged()" placeholder="Tìm theo Mã sản phẩm, Tên hoặc Danh mục..."
+          <input type="text" [(ngModel)]="searchTerm" (keyup.enter)="onFiltersChanged()" (blur)="onFiltersChanged()" placeholder="Tìm SKU hoặc tên sản phẩm"
             class="w-full bg-white border border-slate-200 text-slate-900 text-xs font-medium rounded-xl px-3 py-2 outline-none focus:border-slate-400" />
         </div>
 
@@ -284,10 +294,10 @@
 
 
     <!-- Bảng danh sách sản phẩm rủi ro -->
-    <div class="overflow-x-auto rounded-xl border border-slate-200">
-      <table class="w-full text-left text-xs border-collapse">
+    <div class="risk-table-shell overflow-x-auto rounded-xl border border-slate-200">
+      <table class="risk-table w-full text-left text-xs border-collapse">
         <thead>
-          <tr class="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
+          <tr class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
             <th class="py-3.5 px-4 whitespace-nowrap">Sản phẩm</th>
             <th class="py-3.5 px-4 text-center whitespace-nowrap">Tình trạng bán</th>
             <th class="py-3.5 px-4 text-right whitespace-nowrap">Điểm ưu tiên</th>
@@ -297,7 +307,9 @@
         </thead>
         <tbody class="divide-y divide-slate-100 bg-white">
           <tr *ngFor="let item of filteredItems; trackBy: trackBySku" (click)="openDrawer(item)"
-            class="hover:bg-slate-50 transition-colors cursor-pointer">
+            (keydown.enter)="openDrawer(item)" (keydown.space)="$event.preventDefault(); openDrawer(item)" tabindex="0"
+            [attr.aria-label]="'Mở chi tiết cảnh báo của ' + item.sku + ': ' + item.name"
+            class="risk-row hover:bg-slate-50 transition-colors cursor-pointer">
 
             <td class="py-3.5 px-4">
               <div class="font-mono font-bold text-slate-900 text-sm">{{ item.sku }}</div>
@@ -375,7 +387,7 @@
       <!-- Modal Header -->
       <div class="p-5 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/50 shrink-0">
         <div>
-          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Phân tích rủi ro chi tiết</span>
+          <span class="text-xs font-medium text-slate-500">Phân tích rủi ro chi tiết</span>
           <h2 id="risk-sku-dialog-title" class="text-base font-bold text-slate-900 mt-0.5">
             {{ selectedSku?.sku }} - {{ selectedSku?.name }}
           </h2>
@@ -383,7 +395,7 @@
         </div>
 
         <button (click)="closeDrawer()"
-          class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all cursor-pointer shrink-0">
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer shrink-0">
           Đóng
         </button>
       </div>
@@ -393,7 +405,7 @@
 
         <section *ngIf="selectedSku?.alertPassport" class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
           <div>
-            <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-indigo-700">Lý do cần xem hôm nay</p>
+            <p class="text-xs font-semibold text-indigo-700">Lý do cần xem hôm nay</p>
             <h3 class="mt-1 text-sm font-bold text-indigo-950">{{ selectedSku?.alertPassport?.title }}</h3>
             <p class="mt-1 text-xs leading-5 text-slate-700">{{ selectedSku?.alertPassport?.summary }}</p>
           </div>
@@ -409,7 +421,7 @@
         </section>
 
         <section class="rounded-xl border border-slate-200 bg-white p-4">
-          <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Tình trạng hàng hóa</p>
+          <p class="text-xs font-semibold text-slate-500">Tình trạng hàng hóa</p>
           <p class="mt-1 text-xs leading-5 text-slate-700">{{ contextSummary(selectedSku?.catalogContext) }}</p>
         </section>
 
@@ -531,28 +543,28 @@
       <!-- Modal Footer -->
       <div class="p-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3 shrink-0">
         <button *ngIf="selectedSku?.alertId && selectedSku?.alertStatus === 'OPEN'" (click)="updateAlert('ACKNOWLEDGE')"
-          class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-all text-center cursor-pointer">
+          class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-colors text-center cursor-pointer">
           Đã tiếp nhận
         </button>
         <button *ngIf="selectedSku?.alertId && (selectedSku?.alertStatus === 'OPEN' || selectedSku?.alertStatus === 'ACKNOWLEDGED')" (click)="updateAlert('SNOOZE')"
-          class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-all text-center cursor-pointer">
+          class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-colors text-center cursor-pointer">
           Tạm ẩn 7 ngày
         </button>
         <button *ngIf="selectedSku?.alertId && selectedSku?.alertStatus === 'ACKNOWLEDGED'" (click)="updateAlert('RESOLVE')"
-          class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-all text-center cursor-pointer">
+          class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-colors text-center cursor-pointer">
           Đã xử lý
         </button>
         <button *ngIf="selectedSku?.alertId && selectedSku?.alertStatus === 'RESOLVED'" (click)="updateAlert('REOPEN')"
-          class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-all text-center cursor-pointer">
+          class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-colors text-center cursor-pointer">
           Mở lại để xem xét
         </button>
         <button (click)="navigateToCapitalExposure()"
-          class="flex-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-all text-center cursor-pointer">
+          class="flex-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold py-2 px-3 rounded-xl transition-colors text-center cursor-pointer">
           Xem định giá vốn đọng &rarr;
         </button>
 
         <button (click)="navigateToDecisions()"
-          class="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2 px-3 rounded-xl transition-all text-center cursor-pointer">
+          class="flex-1 bg-[#1768d2] hover:bg-[#0f55b6] text-white font-semibold py-2 px-3 rounded-xl transition-colors text-center cursor-pointer">
           Xem đề xuất xử lý &rarr;
         </button>
       </div>
@@ -589,7 +601,7 @@
 
       <div class="flex justify-end pt-2">
         <button (click)="closeShapCalcModal()"
-          class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-all cursor-pointer">
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#1768d2] hover:bg-[#0f55b6] text-white transition-colors cursor-pointer">
           Tôi đã hiểu
         </button>
       </div>

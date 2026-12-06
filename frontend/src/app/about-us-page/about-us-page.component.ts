@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { ApiService } from '../api.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
+import { EMPTY, catchError, timeout } from 'rxjs';
 
 @Component({
   selector: 'app-about-us-page',
@@ -15,7 +16,6 @@ export class AboutUsPageComponent implements OnInit {
   @Output() navigateAction = new EventEmitter<string>();
 
   data: any = null;
-  loading = true;
 
   constructor(
     private apiService: ApiService,
@@ -24,7 +24,16 @@ export class AboutUsPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.data = this.defaultData();
-    this.apiService.getAboutUs().subscribe({
+    // Public content must remain usable even if the optional CMS endpoint is
+    // unavailable, misconfigured, or slow. The API only enriches this
+    // immediately available fallback.
+    this.apiService.getAboutUs().pipe(
+      timeout(4000),
+      catchError((err) => {
+        console.warn('Không thể làm mới nội dung giới thiệu; đang dùng nội dung mặc định.', err);
+        return EMPTY;
+      })
+    ).subscribe({
       next: (res) => {
         this.data = {
           ...this.data,
@@ -32,11 +41,6 @@ export class AboutUsPageComponent implements OnInit {
           core_values: res?.core_values?.length ? res.core_values : this.data.core_values,
           stats: res?.stats?.length ? res.stats : this.data.stats
         };
-        this.loading = false;
-      },
-      error: (err) => {
-        console.error('Failed to load About Us API:', err);
-        this.loading = false;
       }
     });
   }

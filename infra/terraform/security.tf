@@ -46,6 +46,60 @@ resource "aws_security_group" "api" {
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
+
+  # The disposable evaluation harness adds and removes its ingress through
+  # aws_vpc_security_group_ingress_rule below. Keeping the base service's
+  # inline rule state untouched prevents Terraform from racing that temporary
+  # rule during teardown.
+  lifecycle {
+    ignore_changes = [ingress]
+  }
+}
+
+resource "aws_security_group" "evaluation" {
+  count       = var.enable_evaluation_harness ? 1 : 0
+  name_prefix = "sf-staging-evaluation-"
+  description = "Temporary private Prometheus and k6 evaluation harness"
+  vpc_id      = aws_vpc.main.id
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = merge(local.tags, {
+    Name      = "sf-staging-evaluation-sg"
+    Lifecycle = "ephemeral-evaluation"
+  })
+}
+
+# Model the temporary ingress as its own resource so Terraform revokes this
+# reference before deleting the disposable evaluation security group.
+resource "aws_vpc_security_group_ingress_rule" "evaluation_to_api" {
+  count = var.enable_evaluation_harness ? 1 : 0
+
+  description                  = "Private traffic from the time-bounded evaluation harness"
+  security_group_id            = aws_security_group.api.id
+  referenced_security_group_id = aws_security_group.evaluation[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+}
+
+# Prometheus is queried by a short-lived capture task that uses the same
+# evaluation security group. Allow only this private, intra-harness path;
+# the monitoring endpoint remains inaccessible from outside the VPC.
+resource "aws_vpc_security_group_ingress_rule" "evaluation_to_prometheus" {
+  count = var.enable_evaluation_harness ? 1 : 0
+
+  description                  = "Private Prometheus queries inside the evaluation harness"
+  security_group_id            = aws_security_group.evaluation[0].id
+  referenced_security_group_id = aws_security_group.evaluation[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 9090
+  to_port                      = 9090
 }
 
 resource "aws_security_group" "worker" {

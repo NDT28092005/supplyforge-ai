@@ -22,15 +22,13 @@ logger = logging.getLogger(__name__)
 
 
 def _analysis_is_visible_to_request(request, analysis_rec):
-    """Restrict authenticated requests to analyses created for their workspace.
-
-    Legacy unauthenticated calls remain available in local development and the
-    older repository tests. Deployed requests always pass tenant context in
-    middleware and therefore cannot enumerate another workspace's analysis.
-    """
-    if not getattr(request, "tenant_context_validated", False):
-        return True
-    return analysis_rec.merchant_id == f"workspace:{request.workspace_id}"
+    """Return true only for an authenticated request in the owning workspace."""
+    workspace_id = getattr(request, "workspace_id", None)
+    return bool(
+        getattr(request, "tenant_context_validated", False)
+        and workspace_id is not None
+        and analysis_rec.merchant_id == f"workspace:{workspace_id}"
+    )
 
 
 @api_view(['POST'])

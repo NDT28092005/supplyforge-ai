@@ -83,7 +83,10 @@ class TestFeatureContributionAnalyzer(TestCase):
     def test_ac05_ac06_categorization_and_top_n(self):
         """AC-05, AC-06: Business taxonomy categorization and Top-N slicing."""
         full_analysis = self.analyzer.analyze_sku_contribution(self.shap_payload, top_n=None)
-        self.assertEqual(len(full_analysis["top_contributions"]), 16)
+        self.assertEqual(
+            len(full_analysis["top_contributions"]),
+            len(self.shap_engine.feature_names),
+        )
 
         categories = set(f["category"] for f in full_analysis["all_contributions"])
         expected_cats = {"DEMAND_FORECAST", "SALES_VELOCITY", "DEMAND_INTERMITTENCY", "RECENCY_SIGNAL"}

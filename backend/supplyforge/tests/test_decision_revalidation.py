@@ -2,7 +2,9 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from supplyforge.models import IntegrationConnection, InventoryRecord, Sku, User, Workspace
+from supplyforge.models import (
+    IntegrationConnection, InventoryRecord, Sku, SlowMovingAssessmentRun, User, Workspace,
+)
 from supplyforge.models.decision import DecisionRecord, DecisionReviewRecord
 from supplyforge.services.decision_evidence_freshness import DecisionEvidenceFreshnessService
 from supplyforge.views.auth import generate_access_token
@@ -21,6 +23,20 @@ class DecisionRevalidationTests(TestCase):
             workspace=self.workspace, provider='ODOO', display_name='Odoo',
             status=IntegrationConnection.STATUS_ACTIVE, base_url='https://odoo.example.test',
         )
+        self.csv_run = SlowMovingAssessmentRun.objects.create(
+            workspace=self.workspace,
+            source_type=SlowMovingAssessmentRun.SOURCE_CSV,
+            source_key='CSV',
+            analysis_as_of=timezone.now(),
+            source_scope={},
+            source_scope_fingerprint='revalidation-csv-scope',
+            source_snapshot_fingerprint='revalidation-csv-snapshot',
+            policy_version='test',
+            policy_checksum='test',
+            status=SlowMovingAssessmentRun.STATUS_COMPLETED,
+            is_current=True,
+            completed_at=timezone.now(),
+        )
 
     def _decision(self):
         sku = Sku.objects.create(workspace=self.workspace, original_name='SKU-RENEW', normalized_name='SKU-RENEW')
@@ -35,6 +51,7 @@ class DecisionRevalidationTests(TestCase):
         evidence = DecisionEvidenceFreshnessService.capture(workspace_id=self.workspace.id, sku='SKU-RENEW')
         return DecisionRecord.objects.create(
             decision_id='DEC-RENEW-1', workspace_id=self.workspace.id, sku='SKU-RENEW',
+            assessment_run=self.csv_run, source_key='CSV',
             action_type='DISCOUNT', status='ACCEPTED',
             action_parameters={'evidence_snapshot': evidence},
         )
@@ -52,7 +69,7 @@ class DecisionRevalidationTests(TestCase):
         self.assertEqual(approved.status_code, 201)
         self.assertEqual(DecisionReviewRecord.objects.filter(decision=decision).count(), 1)
         snapshot = DecisionReviewRecord.objects.get(decision=decision).current_snapshot_json
-        self.assertEqual(snapshot['records'][0]['available_quantity'], '20')
+        self.assertEqual(snapshot['records'][0]['available_quantity'], '20.0000')
 
         self.inventory.available_quantity = 12
         self.inventory.save(update_fields=['available_quantity'])

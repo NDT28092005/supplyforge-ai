@@ -5,30 +5,52 @@
       <h1>Không để vốn quay lại kẹt trong kho</h1>
       <p>Kiểm tra ngày hết tồn, lượng cần đặt và vốn cần chuẩn bị từ tồn kho, nhu cầu bán và điều khoản nhà cung cấp đã xác thực.</p>
     </div>
-    <div class="horizon-chip">Kỳ kế hoạch {{ horizonDays }} ngày</div>
+    <div class="horizon-context">
+      <span>Kỳ đang xem</span>
+      <strong>{{ horizonDays }} ngày</strong>
+    </div>
   </header>
 
   <form data-motion="panel" class="control-strip" (ngSubmit)="loadPlan()">
-    <label>
-      <span>SKU</span>
-      <input name="sku" [(ngModel)]="sku" placeholder="Ví dụ: SKU-001" autocomplete="off" />
-    </label>
-    <label>
-      <span>Kênh bán để kiểm tra giá</span>
-      <input name="channel" [(ngModel)]="channel" placeholder="Ví dụ: Kênh bán trực tiếp" autocomplete="off" />
-    </label>
-    <label>
-      <span>Kho (bắt buộc khi SKU có nhiều kho)</span>
-      <input name="warehouseCode" [(ngModel)]="warehouseCode" placeholder="Ví dụ: WH-HCM" autocomplete="off" />
-    </label>
-    <label>
-      <span>Kỳ dự báo</span>
-      <select name="horizon" [(ngModel)]="horizonDays">
-        <option [ngValue]="30">30 ngày</option>
-        <option [ngValue]="90">90 ngày</option>
-      </select>
-    </label>
-    <button type="submit" [disabled]="isLoading">{{ isLoading ? 'Đang đối chiếu...' : 'Lập kế hoạch' }}</button>
+    <div class="control-strip__heading">
+      <div>
+        <p class="section-label">Tra cứu một SKU</p>
+        <h2>Ước tính nhu cầu trước khi tạo đơn mua</h2>
+      </div>
+      <p>SKU và kỳ dự báo là đầu vào chính. Chỉ thêm kênh bán hoặc kho khi cần thu hẹp phạm vi đối chiếu.</p>
+    </div>
+    <div class="planning-fields">
+      <label class="planning-field planning-field--sku">
+        <span class="field-label">SKU</span>
+        <small class="field-help">Mã hàng cần kiểm tra</small>
+        <input name="sku" [(ngModel)]="sku" placeholder="SKU-001" autocomplete="off" />
+      </label>
+      <label class="planning-field planning-field--horizon">
+        <span class="field-label">Kỳ dự báo</span>
+        <small class="field-help">Khoảng cần bao phủ</small>
+        <select name="horizon" [(ngModel)]="horizonDays">
+          <option [ngValue]="30">30 ngày</option>
+          <option [ngValue]="90">90 ngày</option>
+        </select>
+      </label>
+      <label class="planning-field planning-field--channel">
+        <span class="field-label">Kênh bán để kiểm tra giá</span>
+        <small class="field-help">Không bắt buộc</small>
+        <input name="channel" [(ngModel)]="channel" placeholder="Kênh bán trực tiếp" autocomplete="off" />
+      </label>
+      <label class="planning-field planning-field--warehouse">
+        <span class="field-label">Kho</span>
+        <small class="field-help">Bắt buộc khi SKU có nhiều kho</small>
+        <input name="warehouseCode" [(ngModel)]="warehouseCode" placeholder="WH-HCM" autocomplete="off" />
+      </label>
+    </div>
+    <div class="planning-actions">
+      <p>
+        <span>Phạm vi kho</span>
+        <bdi>{{ warehouseCode.trim() || 'Tự xác định khi SKU chỉ có một kho' }}</bdi>
+      </p>
+      <button type="submit" [disabled]="isLoading">{{ isLoading ? 'Đang đối chiếu...' : 'Lập kế hoạch mua' }}</button>
+    </div>
   </form>
 
   <section data-motion="panel" class="portfolio-panel" aria-labelledby="portfolio-title">

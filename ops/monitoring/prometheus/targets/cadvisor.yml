@@ -1,0 +1,3 @@
+# cAdvisor is started only with --profile host-observability. Leave this list
+# empty on Docker environments where host mounts are unavailable.
+[]

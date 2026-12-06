@@ -23,7 +23,8 @@ class WeeklyActionPlanningTests(TestCase):
     def _decision(self, decision_id, sku):
         return DecisionRecord.objects.create(
             decision_id=decision_id, workspace_id=self.workspace.id, sku=sku,
-            assessment_run=self.run, status='RECOMMENDED', action_type='BUNDLE', urgency='HIGH',
+            assessment_run=self.run, source_key='CSV', status='RECOMMENDED',
+            action_type='REPOSITION', urgency='HIGH',
             priority_tier='P1', capital_exposure=100_000, risk_score=0.5,
             decision_evidence_snapshot={'state': 'READY'},
         )

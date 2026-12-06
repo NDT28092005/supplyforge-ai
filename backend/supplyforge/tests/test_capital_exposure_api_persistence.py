@@ -21,7 +21,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(o
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from supplyforge.models import IngestionSession, SlowMovingRiskAssessment, User, Workspace
+from supplyforge.models import IngestionSession, SlowMovingRiskAssessment, User, Workspace, WorkspaceMember
 from supplyforge.models.capital_exposure import CapitalExposureAnalysisRecord, CapitalExposureItemRecord
 from supplyforge.services.capital_exposure_service import CapitalExposureAnalysisService
 from supplyforge.views.auth import generate_access_token
@@ -32,7 +32,22 @@ class TestCapitalExposureApiPersistence(TestCase):
 
     def setUp(self):
         self.client = Client()
-        self.merchant_id = "test_merchant_m5"
+        self.user = User.objects.create(
+            email='capital-api@example.test',
+            status=User.STATUS_ACTIVE,
+            is_email_verified=True,
+            role=User.ROLE_OWNER,
+        )
+        self.workspace = Workspace.objects.create(name='Capital API Workspace', owner=self.user)
+        WorkspaceMember.objects.create(
+            workspace=self.workspace,
+            user=self.user,
+            role=User.ROLE_OWNER,
+        )
+        self.auth_header = {
+            'HTTP_AUTHORIZATION': f'Bearer {generate_access_token(self.user, self.workspace.id)}',
+        }
+        self.merchant_id = f"workspace:{self.workspace.id}"
         self.dataset_version = "v1.0"
         self.analysis_id = str(uuid.uuid4())
 
@@ -123,34 +138,34 @@ class TestCapitalExposureApiPersistence(TestCase):
         )
 
         # GET /api/capital-exposure/analyses/{analysis_id}
-        res1 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}")
+        res1 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}", **self.auth_header)
         self.assertEqual(res1.status_code, 200)
         self.assertEqual(res1.data["analysis_id"], self.analysis_id)
 
         # GET /api/capital-exposure/analyses/{analysis_id}/summary
-        res2 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/summary")
+        res2 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/summary", **self.auth_header)
         self.assertEqual(res2.status_code, 200)
         self.assertEqual(res2.data["summary"]["total_inventory_value"], 32000000.0)
 
         # GET /api/capital-exposure/analyses/{analysis_id}/items?risk_level=CRITICAL
-        res3 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/items?risk_level=CRITICAL")
+        res3 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/items?risk_level=CRITICAL", **self.auth_header)
         self.assertEqual(res3.status_code, 200)
         self.assertEqual(res3.data["pagination"]["total_items"], 1)
         self.assertEqual(res3.data["items"][0]["sku"], "SKU_1001")
 
         # GET /api/capital-exposure/analyses/{analysis_id}/items/SKU_1001
-        res4 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/items/SKU_1001")
+        res4 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/items/SKU_1001", **self.auth_header)
         self.assertEqual(res4.status_code, 200)
         self.assertEqual(res4.data["sku"], "SKU_1001")
         self.assertEqual(res4.data["aging_priority"], "P1")
 
         # GET /api/capital-exposure/analyses/{analysis_id}/aging
-        res5 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/aging")
+        res5 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/aging", **self.auth_header)
         self.assertEqual(res5.status_code, 200)
         self.assertIn("aging_distribution", res5.data)
 
         # GET /api/capital-exposure/analyses/{analysis_id}/risk-distribution
-        res6 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/risk-distribution")
+        res6 = self.client.get(f"/api/capital-exposure/analyses/{self.analysis_id}/risk-distribution", **self.auth_header)
         self.assertEqual(res6.status_code, 200)
         self.assertIn("risk_distribution", res6.data)
 

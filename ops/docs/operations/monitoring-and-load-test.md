@@ -17,6 +17,7 @@ lưu, không suy diễn từ log hay dữ liệu demo:
 | Hành động | `supplyforge_business_action_backlog_total{priority_tier}` | Khuyến nghị chưa xử lý theo P1-P4 trên dataset active. |
 | Cảnh báo | `supplyforge_business_unread_notifications_total{severity}` | Thông báo nghiệp vụ chưa đọc theo mức độ. |
 | Độ tin cậy hệ thống | failure rate, API latency, cache hit rate, queue depth/age | Xác nhận hệ thống vẫn đáp ứng được luồng ra quyết định. |
+| Hạ tầng | host CPU/RAM/disk/network, cAdvisor container CPU/RAM, HTTP/TCP/ICMP probes | Phát hiện cạn tài nguyên, lỗi mạng và đường truy cập tới backend/MySQL/Redis trước khi chúng thành lỗi nghiệp vụ. |
 
 Các metric snapshot không gắn `workspace_id`, SKU, user, email hay request ID.
 Khi có nhiều replica backend, dashboard dùng `max` cho snapshot danh mục để
@@ -59,6 +60,34 @@ export MYSQL_EXPORTER_DSN='monitoring_user:password@(mysql:3306)/supplyforge'
 docker compose --profile database -f ops/monitoring/docker-compose.monitoring.yml up -d
 ```
 
+## 2.1 Hạ tầng và target discovery
+
+Prometheus đọc exporter/probe target từ `ops/monitoring/prometheus/targets/`,
+theo cùng mô hình `file_sd_configs` của server tham chiếu. Vì vậy việc đổi IP,
+thêm node hoặc thêm endpoint không cần sửa `prometheus.yml` hay build lại image.
+Các file `*.example.yml` là mẫu cho host từ xa; copy nội dung cần thiết vào file
+`.yml` tương ứng rồi reload Prometheus.
+
+Mặc định stack kiểm tra:
+
+- host qua node-exporter;
+- Redis exporter;
+- HTTP readiness của backend (`/health/ready`);
+- TCP port của MySQL và Redis.
+
+ICMP để trống mặc định. Khi cần kiểm tra một host đã được phê duyệt, thêm target
+vào `targets/blackbox-icmp.yml`. cAdvisor cũng là opt-in do cần Docker host
+mount; bật bằng:
+
+```bash
+docker compose --profile host-observability -f ops/monitoring/docker-compose.monitoring.yml up -d
+```
+
+Sau khi bật cAdvisor, thêm `cadvisor:8080` vào `targets/cadvisor.yml`. Với
+MySQL exporter, thêm `mysqld-exporter:9104` vào `targets/mysql-exporter.yml`
+sau khi profile `database` đã được khởi động. Các file để trống sẽ không sinh
+target DOWN hoặc cảnh báo giả.
+
 Mở các địa chỉ sau:
 
 - Prometheus: `http://127.0.0.1:9090`
@@ -66,9 +95,10 @@ Mở các địa chỉ sau:
 - Alertmanager: `http://127.0.0.1:9093`
 
 Kiểm tra Prometheus tại `Status > Targets`. Target
-`django-backend-local` phải `UP`; target simulator và MySQL exporter có thể
-`DOWN` khi không sử dụng và không tạo cảnh báo target-down. Trong Grafana, chọn dashboard
-`SupplyForge - Vận hành rủi ro và quyết định`.
+`django-backend-local`, `node-exporter`, `redis`, `blackbox-exporter` và các
+probe HTTP/TCP mặc định phải `UP`. Target simulator, cAdvisor, MySQL exporter
+và ICMP có thể không xuất hiện khi không được sử dụng. Trong Grafana, chọn
+`SupplyForge - 08. Infrastructure Health` để xem hạ tầng và probe.
 
 Kiểm tra nhanh endpoint backend:
 

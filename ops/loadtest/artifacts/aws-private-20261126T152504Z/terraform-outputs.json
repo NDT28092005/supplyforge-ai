@@ -1,0 +1,119 @@
+{
+  "api_security_group_id": {
+    "sensitive": false,
+    "type": "string",
+    "value": "sg-0b7e771f7791ceca4"
+  },
+  "api_task_definition_arn": {
+    "sensitive": false,
+    "type": "string",
+    "value": "arn:aws:ecs:ap-southeast-1:410244642625:task-definition/sf-staging-api:22"
+  },
+  "django_secret_arn": {
+    "sensitive": false,
+    "type": "string",
+    "value": "arn:aws:secretsmanager:ap-southeast-1:410244642625:secret:sf/staging/django-secret-key-6C7hDw"
+  },
+  "ecs_cluster_name": {
+    "sensitive": false,
+    "type": "string",
+    "value": "sf-staging"
+  },
+  "evaluation_harness": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "api_hostname": "string",
+        "capture_task_definition_arn": "string",
+        "k6_task_definition_arn": "string",
+        "namespace": "string",
+        "prometheus_hostname": "string",
+        "security_group_id": "string"
+      }
+    ],
+    "value": {
+      "api_hostname": "api.sf-evaluation.internal",
+      "capture_task_definition_arn": "arn:aws:ecs:ap-southeast-1:410244642625:task-definition/sf-staging-evaluation-capture:6",
+      "k6_task_definition_arn": "arn:aws:ecs:ap-southeast-1:410244642625:task-definition/sf-staging-evaluation-k6:6",
+      "namespace": "sf-evaluation.internal",
+      "prometheus_hostname": "prometheus.sf-evaluation.internal",
+      "security_group_id": "sg-0d36d324958f40d39"
+    }
+  },
+  "frontend_builder_source_key": {
+    "sensitive": false,
+    "type": "string",
+    "value": "source-bundles/staging/frontend.zip"
+  },
+  "image_builder_project_name": {
+    "sensitive": false,
+    "type": "string",
+    "value": "sf-staging-image-builder"
+  },
+  "image_builder_source_bucket": {
+    "sensitive": false,
+    "type": "string",
+    "value": "supplyforce-410244642625-staging-builds"
+  },
+  "image_builder_source_key": {
+    "sensitive": false,
+    "type": "string",
+    "value": "source-bundles/staging/backend.zip"
+  },
+  "private_app_subnet_ids": {
+    "sensitive": false,
+    "type": [
+      "tuple",
+      [
+        "string",
+        "string"
+      ]
+    ],
+    "value": [
+      "subnet-0e51921619c41fb36",
+      "subnet-0e15e7ed9102fca4d"
+    ]
+  },
+  "rds_master_secret_arn": {
+    "sensitive": false,
+    "type": "string",
+    "value": "arn:aws:secretsmanager:ap-southeast-1:410244642625:secret:rds!db-b6c668a0-02ef-4c52-afba-2a6005c3da65-IuRLl0"
+  },
+  "staging": {
+    "sensitive": false,
+    "type": [
+      "object",
+      {
+        "api_alb_dns": "dynamic",
+        "api_service": "string",
+        "ecr_repository": "string",
+        "ecs_cluster": "string",
+        "ingestion_queue": "string",
+        "lake_bucket": "string",
+        "ml_bucket": "string",
+        "raw_bucket": "string",
+        "rds_endpoint": "string",
+        "redis_endpoint": "string",
+        "region": "string",
+        "vpc_id": "string",
+        "worker_service": "string"
+      }
+    ],
+    "value": {
+      "api_alb_dns": null,
+      "api_service": "sf-staging-api",
+      "ecr_repository": "410244642625.dkr.ecr.ap-southeast-1.amazonaws.com/supplyforge/backend",
+      "ecs_cluster": "sf-staging",
+      "ingestion_queue": "https://sqs.ap-southeast-1.amazonaws.com/410244642625/sf-dev-ingestion-events",
+      "lake_bucket": "supplyforce-410244642625-dev-lake",
+      "ml_bucket": "supplyforce-410244642625-dev-ml",
+      "raw_bucket": "supplyforce-410244642625-dev-raw",
+      "rds_endpoint": "sf-staging-mysql.c5s22e2ueyk6.ap-southeast-1.rds.amazonaws.com",
+      "redis_endpoint": "sf-staging-rediss.8sy97f.ng.0001.apse1.cache.amazonaws.com",
+      "region": "ap-southeast-1",
+      "vpc_id": "vpc-0d8e024f40a06a8db",
+      "worker_service": "sf-staging-worker"
+    }
+  }
+}

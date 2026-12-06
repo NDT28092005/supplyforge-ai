@@ -1,0 +1,21 @@
+
+> supplyforge-frontend@1.0.0 build
+> ng build
+
+- Generating browser application bundles (phase: setup)...
+✔ Browser application bundle generation complete.
+✔ Browser application bundle generation complete.
+- Copying assets...
+✔ Copying assets complete.
+- Generating index html...
+✔ Index html generation complete.
+
+Initial chunk files | Names         |  Raw size | Estimated transfer size
+main.js             | main          |   1.36 MB |               279.32 kB
+polyfills.js        | polyfills     |  34.83 kB |                11.32 kB
+styles.css          | styles        |   7.82 kB |                 2.30 kB
+runtime.js          | runtime       | 808 bytes |               446 bytes
+
+                    | Initial total |   1.40 MB |               293.39 kB
+
+Build at: 2026-12-03T16:55:25.481Z - Hash: c9fff1da645f834b - Time: 19089ms

@@ -8,6 +8,7 @@ from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -67,6 +68,25 @@ class ERPIntegrationApiTests(TestCase):
         response = self.client.get('/api/v1/integrations/connections/')
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.data['error']['code'], 'FEATURE_NOT_ENTITLED')
+
+    def test_unentitled_workspace_can_still_upload_csv(self):
+        """ERP entitlement gates Odoo only; CSV ingestion remains available."""
+        WorkspaceEntitlement.objects.filter(workspace=self.workspace).update(is_enabled=False)
+        response = self.client.post(
+            '/api/v2/ingestion/upload',
+            {
+                'file': SimpleUploadedFile(
+                    'orders.csv',
+                    b'order_id,sku,product_name,selling_price,quantity,order_date\nORD-1,SKU-1,Test,10,1,2026-01-01\n',
+                    content_type='text/csv',
+                ),
+                'workspaceId': self.workspace.id,
+            },
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotEqual(response.data.get('code'), 'FEATURE_NOT_ENTITLED')
 
     def test_rejects_retired_marketplace_provider(self):
         response = self.client.post('/api/v1/integrations/connections/', {
@@ -299,6 +319,10 @@ class ERPIntegrationApiTests(TestCase):
         dashboard = self.client.get(f'/api/v1/integrations/connections/{connection.id}/operational-dashboard/summary/')
         self.assertEqual(risk.status_code, 200)
         self.assertEqual(risk.data['total_count'], 2)
+        self.assertEqual(risk.data['source']['score_contract']['source_type'], 'ODOO')
+        self.assertEqual(risk.data['source']['score_contract']['cross_source_comparison']['status'], 'NOT_COMPARABLE')
+        self.assertFalse(risk.data['assessments'][0]['risk']['has_calibrated_probability'])
+        self.assertEqual(risk.data['assessments'][0]['risk']['score_semantics'], 'RULE_PRIORITY_NOT_PROBABILITY')
         self.assertEqual(risk.data['source']['quality']['state'], 'INSUFFICIENT_EVIDENCE')
         self.assertEqual(summary.data['critical'], 1)
         self.assertEqual(risk.data['source']['coverage']['scored_skus'], 2)

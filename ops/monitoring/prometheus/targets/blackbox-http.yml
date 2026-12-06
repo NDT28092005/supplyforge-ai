@@ -1,0 +1,9 @@
+# A readiness probe verifies the externally reachable application path and its
+# MySQL/Redis dependencies; /metrics alone cannot provide that guarantee.
+- targets:
+    - 'http://host.docker.internal:8080/health/ready'
+  labels:
+    component: 'application'
+    service: 'backend'
+    probe: 'readiness'
+    monitoring_required: 'true'

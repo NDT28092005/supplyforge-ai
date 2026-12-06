@@ -23,6 +23,8 @@ if PROJECT_ROOT not in sys.path:
 
 from src.analytics.explanation_assembly_engine import ExplanationAssemblyEngine
 from src.analytics.explanation_repository import ExplanationRepository, ExplanationRepositoryError
+from supplyforge.models import IngestionSession, User, Workspace, WorkspaceMember
+from supplyforge.views.auth import generate_access_token
 
 
 class TestExplainabilityAPIPersistence(TestCase):
@@ -31,6 +33,26 @@ class TestExplainabilityAPIPersistence(TestCase):
         self.client = APIClient()
         self.assembly_engine = ExplanationAssemblyEngine()
         self.repository = ExplanationRepository()
+        self.user = User.objects.create(
+            email='explanation-api@example.test',
+            status=User.STATUS_ACTIVE,
+            is_email_verified=True,
+            role=User.ROLE_OWNER,
+        )
+        self.workspace = Workspace.objects.create(name='Explanation API Workspace', owner=self.user)
+        WorkspaceMember.objects.create(
+            workspace=self.workspace,
+            user=self.user,
+            role=User.ROLE_OWNER,
+        )
+        self.session = IngestionSession.objects.create(
+            workspace=self.workspace,
+            original_filename='explanations.csv',
+            status='COMPLETED',
+        )
+        self.auth_header = {
+            'HTTP_AUTHORIZATION': f'Bearer {generate_access_token(self.user, self.workspace.id)}',
+        }
 
         self.sample_features = {
             'sales_velocity_30d': 0.04,
@@ -65,20 +87,20 @@ class TestExplainabilityAPIPersistence(TestCase):
 
     def test_ac01_ac02_ac09_ac10_persistence_versioning_and_idempotency(self):
         """AC-01, AC-02, AC-09, AC-10: Persists canonical object, versions record & ensures idempotency."""
-        res1 = self.repository.save_explanation(self.canonical_obj)
+        res1 = self.repository.save_explanation(self.canonical_obj, session_id=str(self.session.id))
         self.assertIsNotNone(res1)
 
         # Idempotent save attempt (identical payload & timestamp)
-        res2 = self.repository.save_explanation(self.canonical_obj)
+        res2 = self.repository.save_explanation(self.canonical_obj, session_id=str(self.session.id))
         self.assertEqual(res1["sku"], res2["sku"])
         self.assertEqual(res1["metadata"]["model_version"], "xgboost_exp03_v1")
 
     def test_ac03_get_sku_explanation_api(self):
         """AC-03: REST API retrieves latest canonical explanation for SKU (GET /api/explanations/{sku_id})."""
-        self.repository.save_explanation(self.canonical_obj)
+        self.repository.save_explanation(self.canonical_obj, session_id=str(self.session.id))
 
         url = f"/api/explanations/{self.canonical_obj['sku']}"
-        response = self.client.get(url)
+        response = self.client.get(url, **self.auth_header)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         
         data = response.json()
@@ -87,10 +109,10 @@ class TestExplainabilityAPIPersistence(TestCase):
 
     def test_ac04_get_sku_explanation_history_api(self):
         """AC-04: REST API retrieves explanation history (GET /api/explanations/{sku_id}/history)."""
-        self.repository.save_explanation(self.canonical_obj)
+        self.repository.save_explanation(self.canonical_obj, session_id=str(self.session.id))
 
         url = f"/api/explanations/{self.canonical_obj['sku']}/history"
-        response = self.client.get(url)
+        response = self.client.get(url, **self.auth_header)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         data = response.json()
@@ -99,11 +121,11 @@ class TestExplainabilityAPIPersistence(TestCase):
 
     def test_ac05_get_batch_explanations_api(self):
         """AC-05: REST API batch retrieves explanations for Risk Dashboard (POST /api/explanations/batch)."""
-        self.repository.save_explanation(self.canonical_obj)
+        self.repository.save_explanation(self.canonical_obj, session_id=str(self.session.id))
 
         url = "/api/explanations/batch"
         payload = {"skus": ["10012591570", "NON_EXISTENT_SKU"]}
-        response = self.client.post(url, data=payload, format="json")
+        response = self.client.post(url, data=payload, format="json", **self.auth_header)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         data = response.json()
@@ -114,7 +136,7 @@ class TestExplainabilityAPIPersistence(TestCase):
     def test_ac06_get_global_explanation_api(self):
         """AC-06: REST API serves Global Model Explanation (GET /api/explanations/global)."""
         url = "/api/explanations/global"
-        response = self.client.get(url)
+        response = self.client.get(url, **self.auth_header)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         data = response.json()
@@ -134,6 +156,6 @@ class TestExplainabilityAPIPersistence(TestCase):
 
         # Verify filtering endpoint
         url = "/api/explanations?risk_class=CRITICAL"
-        response = self.client.get(url)
+        response = self.client.get(url, **self.auth_header)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json()["status"], "success")

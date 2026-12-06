@@ -1,0 +1,8 @@
+# Remote node-exporter example. Copy the content into node-exporter.yml and
+# replace the local Docker target when monitoring a remote host.
+- targets:
+    - '10.40.181.48:9100'
+  labels:
+    environment: 'staging'
+    component: 'host'
+    monitoring_required: 'true'

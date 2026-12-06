@@ -1,6 +1,7 @@
 import { Component, OnInit, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
+import { EMPTY, catchError, timeout } from 'rxjs';
 import { ApiService } from '../api.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
 
@@ -15,7 +16,6 @@ export class ServicesPageComponent implements OnInit {
   @Output() navigateAction = new EventEmitter<string>();
 
   services: any[] = [];
-  loading = true;
 
   constructor(
     private apiService: ApiService,
@@ -24,14 +24,15 @@ export class ServicesPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.services = this.defaultServices();
-    this.apiService.getServices().subscribe({
+    this.apiService.getServices().pipe(
+      timeout(4000),
+      catchError((err) => {
+        console.warn('Không thể làm mới nội dung nền tảng; đang dùng nội dung mặc định.', err);
+        return EMPTY;
+      })
+    ).subscribe({
       next: (res) => {
         if (res?.services?.length) this.services = res.services;
-        this.loading = false;
-      },
-      error: (err) => {
-        console.error('Failed to load Services API:', err);
-        this.loading = false;
       }
     });
   }

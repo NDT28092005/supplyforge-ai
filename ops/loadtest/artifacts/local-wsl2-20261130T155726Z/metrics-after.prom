@@ -1,0 +1,389 @@
+# HELP python_gc_objects_collected_total Objects collected during gc
+# TYPE python_gc_objects_collected_total counter
+python_gc_objects_collected_total{generation="0"} 50629.0
+python_gc_objects_collected_total{generation="1"} 9398.0
+python_gc_objects_collected_total{generation="2"} 112.0
+# HELP python_gc_objects_uncollectable_total Uncollectable objects found during GC
+# TYPE python_gc_objects_uncollectable_total counter
+python_gc_objects_uncollectable_total{generation="0"} 0.0
+python_gc_objects_uncollectable_total{generation="1"} 0.0
+python_gc_objects_uncollectable_total{generation="2"} 0.0
+# HELP python_gc_collections_total Number of times this generation was collected
+# TYPE python_gc_collections_total counter
+python_gc_collections_total{generation="0"} 786.0
+python_gc_collections_total{generation="1"} 71.0
+python_gc_collections_total{generation="2"} 5.0
+# HELP python_info Python platform information
+# TYPE python_info gauge
+python_info{implementation="CPython",major="3",minor="11",patchlevel="16",version="3.11.16"} 1.0
+# HELP process_virtual_memory_bytes Virtual memory size in bytes.
+# TYPE process_virtual_memory_bytes gauge
+process_virtual_memory_bytes 1.629638656e+09
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 3.74751232e+08
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1.79605424639e+09
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 10.29
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds 12.0
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds 1.048576e+06
+# HELP django_model_inserts_total Number of insert operations by model.
+# TYPE django_model_inserts_total counter
+# HELP django_model_updates_total Number of update operations by model.
+# TYPE django_model_updates_total counter
+# HELP django_model_deletes_total Number of delete operations by model.
+# TYPE django_model_deletes_total counter
+# HELP django_migrations_unapplied_total Count of unapplied migrations by database connection
+# TYPE django_migrations_unapplied_total gauge
+# HELP django_migrations_applied_total Count of applied migrations by database connection
+# TYPE django_migrations_applied_total gauge
+# HELP supplyforge_ingestion_total Total count of data ingestion runs
+# TYPE supplyforge_ingestion_total counter
+# HELP supplyforge_ingestion_failed_total Total count of failed data ingestion runs
+# TYPE supplyforge_ingestion_failed_total counter
+# HELP supplyforge_ingestion_duration_seconds Execution duration of data ingestion pipeline in seconds
+# TYPE supplyforge_ingestion_duration_seconds histogram
+# HELP supplyforge_ingestion_rows_total Total number of rows processed by ingestion pipeline
+# TYPE supplyforge_ingestion_rows_total counter
+# HELP supplyforge_ingestion_last_success_timestamp Unix timestamp of the last successful data ingestion run
+# TYPE supplyforge_ingestion_last_success_timestamp gauge
+# HELP supplyforge_prediction_total Total count of ML model risk predictions
+# TYPE supplyforge_prediction_total counter
+# HELP supplyforge_prediction_failed_total Total count of failed ML model risk predictions
+# TYPE supplyforge_prediction_failed_total counter
+# HELP supplyforge_prediction_duration_seconds Duration of complete prediction process in seconds
+# TYPE supplyforge_prediction_duration_seconds histogram
+# HELP supplyforge_model_inference_duration_seconds Duration of raw ML model inference in seconds
+# TYPE supplyforge_model_inference_duration_seconds histogram
+# HELP supplyforge_risk_assessment_total Total count of risk assessments generated
+# TYPE supplyforge_risk_assessment_total counter
+# HELP supplyforge_risk_assessment_failed_total Total count of failed risk assessments
+# TYPE supplyforge_risk_assessment_failed_total counter
+# HELP supplyforge_high_risk_sku_total Snapshot count of SKUs classified by risk level
+# TYPE supplyforge_high_risk_sku_total gauge
+# HELP supplyforge_decision_generated_total Total count of decision recommendations generated
+# TYPE supplyforge_decision_generated_total counter
+# HELP supplyforge_decision_approved_total Total count of decision recommendations approved by merchants
+# TYPE supplyforge_decision_approved_total counter
+# HELP supplyforge_decision_rejected_total Total count of decision recommendations rejected by merchants
+# TYPE supplyforge_decision_rejected_total counter
+# HELP supplyforge_simulation_total Total count of financial or inventory simulations executed
+# TYPE supplyforge_simulation_total counter
+# HELP supplyforge_cache_hit_total Total count of cache hits
+# TYPE supplyforge_cache_hit_total counter
+# HELP supplyforge_cache_miss_total Total count of cache misses
+# TYPE supplyforge_cache_miss_total counter
+# HELP supplyforge_cache_error_total Total count of cache errors
+# TYPE supplyforge_cache_error_total counter
+# HELP supplyforge_cache_refresh_total Total count of cache refreshes
+# TYPE supplyforge_cache_refresh_total counter
+# HELP supplyforge_cache_warm_total Total count of cache warming executions
+# TYPE supplyforge_cache_warm_total counter
+# HELP supplyforge_task_total Total count of Celery tasks executed
+# TYPE supplyforge_task_total counter
+# HELP supplyforge_task_failed_total Total count of failed Celery tasks
+# TYPE supplyforge_task_failed_total counter
+# HELP supplyforge_task_duration_seconds Execution duration of Celery tasks in seconds
+# TYPE supplyforge_task_duration_seconds histogram
+# HELP supplyforge_task_queue_depth Current task queue depth
+# TYPE supplyforge_task_queue_depth gauge
+# HELP supplyforge_task_age_seconds Age of the oldest task in queue in seconds
+# TYPE supplyforge_task_age_seconds gauge
+# HELP supplyforge_erp_sync_total Total ERP synchronization runs.
+# TYPE supplyforge_erp_sync_total counter
+# HELP supplyforge_erp_sync_duration_seconds Duration of an ERP synchronization run.
+# TYPE supplyforge_erp_sync_duration_seconds histogram
+# HELP supplyforge_erp_source_records_total ERP source records read by entity type.
+# TYPE supplyforge_erp_source_records_total counter
+# HELP supplyforge_erp_webhook_total Inbound ERP webhooks by verification outcome.
+# TYPE supplyforge_erp_webhook_total counter
+# HELP supplyforge_business_snapshot_up Whether the latest business snapshot query completed successfully.
+# TYPE supplyforge_business_snapshot_up gauge
+supplyforge_business_snapshot_up 1.0
+# HELP supplyforge_business_active_datasets Number of currently active dataset versions.
+# TYPE supplyforge_business_active_datasets gauge
+supplyforge_business_active_datasets 1.0
+# HELP supplyforge_business_dataset_freshness_days Maximum age in days of an active dataset.
+# TYPE supplyforge_business_dataset_freshness_days gauge
+supplyforge_business_dataset_freshness_days 31.959071823923615
+# HELP supplyforge_business_dataset_quality_score Quality score of active datasets on the 0-100 scale.
+# TYPE supplyforge_business_dataset_quality_score gauge
+supplyforge_business_dataset_quality_score{stat="average"} 100.0
+supplyforge_business_dataset_quality_score{stat="minimum"} 100.0
+# HELP supplyforge_business_portfolio_skus Current active portfolio SKU count by slow-moving risk class.
+# TYPE supplyforge_business_portfolio_skus gauge
+supplyforge_business_portfolio_skus{risk_class="CRITICAL"} 250.0
+supplyforge_business_portfolio_skus{risk_class="HIGH_RISK"} 250.0
+supplyforge_business_portfolio_skus{risk_class="MEDIUM_RISK"} 250.0
+supplyforge_business_portfolio_skus{risk_class="LOW_RISK"} 250.0
+# HELP supplyforge_business_capital_exposure_vnd Current active portfolio capital exposure in VND.
+# TYPE supplyforge_business_capital_exposure_vnd gauge
+supplyforge_business_capital_exposure_vnd{metric="inventory_value"} 8.18474565e+10
+supplyforge_business_capital_exposure_vnd{metric="risk_weighted_exposure"} 6.2918100375e+10
+supplyforge_business_capital_exposure_vnd{metric="probability_adjusted_exposure"} 0.0
+supplyforge_business_capital_exposure_vnd{metric="opportunity_cost"} 1.376669139466e+10
+# HELP supplyforge_business_action_backlog_total Actionable decision backlog by priority tier.
+# TYPE supplyforge_business_action_backlog_total gauge
+supplyforge_business_action_backlog_total{priority_tier="P1"} 0.0
+supplyforge_business_action_backlog_total{priority_tier="P2"} 0.0
+supplyforge_business_action_backlog_total{priority_tier="P3"} 0.0
+supplyforge_business_action_backlog_total{priority_tier="P4"} 0.0
+# HELP supplyforge_business_unread_notifications_total Unread business notifications by severity.
+# TYPE supplyforge_business_unread_notifications_total gauge
+supplyforge_business_unread_notifications_total{severity="CRITICAL"} 1.0
+supplyforge_business_unread_notifications_total{severity="HIGH"} 1.0
+supplyforge_business_unread_notifications_total{severity="WARNING"} 2.0
+supplyforge_business_unread_notifications_total{severity="INFO"} 2.0
+# HELP supplyforge_business_erp_connections_total ERP integration connections by lifecycle status.
+# TYPE supplyforge_business_erp_connections_total gauge
+supplyforge_business_erp_connections_total{status="DRAFT"} 0.0
+supplyforge_business_erp_connections_total{status="VALIDATING"} 0.0
+supplyforge_business_erp_connections_total{status="ACTIVE"} 3.0
+supplyforge_business_erp_connections_total{status="PAUSED"} 0.0
+supplyforge_business_erp_connections_total{status="ERROR"} 0.0
+supplyforge_business_erp_connections_total{status="DISCONNECTED"} 0.0
+# HELP supplyforge_business_erp_sync_age_seconds Maximum age in seconds of the last successful active ERP sync.
+# TYPE supplyforge_business_erp_sync_age_seconds gauge
+supplyforge_business_erp_sync_age_seconds 2.679453132119e+06
+# HELP supplyforge_business_erp_unmapped_skus_total Total ERP SKUs awaiting a canonical mapping.
+# TYPE supplyforge_business_erp_unmapped_skus_total gauge
+supplyforge_business_erp_unmapped_skus_total 80.0
+# HELP django_http_requests_before_middlewares_total Total count of requests before middlewares run.
+# TYPE django_http_requests_before_middlewares_total counter
+django_http_requests_before_middlewares_total 706.0
+# HELP django_http_requests_before_middlewares_created Total count of requests before middlewares run.
+# TYPE django_http_requests_before_middlewares_created gauge
+django_http_requests_before_middlewares_created 1.7960542489344594e+09
+# HELP django_http_responses_before_middlewares_total Total count of responses before middlewares run.
+# TYPE django_http_responses_before_middlewares_total counter
+django_http_responses_before_middlewares_total 705.0
+# HELP django_http_responses_before_middlewares_created Total count of responses before middlewares run.
+# TYPE django_http_responses_before_middlewares_created gauge
+django_http_responses_before_middlewares_created 1.7960542489349535e+09
+# HELP django_http_requests_latency_including_middlewares_seconds Histogram of requests processing time (including middleware processing time).
+# TYPE django_http_requests_latency_including_middlewares_seconds histogram
+django_http_requests_latency_including_middlewares_seconds_bucket{le="0.01"} 701.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="0.025"} 703.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="0.05"} 704.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="0.075"} 704.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="0.1"} 704.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="0.25"} 704.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="0.5"} 704.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="0.75"} 704.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="1.0"} 704.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="2.5"} 704.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="5.0"} 705.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="7.5"} 705.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="10.0"} 705.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="25.0"} 705.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="50.0"} 705.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="75.0"} 705.0
+django_http_requests_latency_including_middlewares_seconds_bucket{le="+Inf"} 705.0
+django_http_requests_latency_including_middlewares_seconds_count 705.0
+django_http_requests_latency_including_middlewares_seconds_sum 5.585063100010302
+# HELP django_http_requests_latency_including_middlewares_seconds_created Histogram of requests processing time (including middleware processing time).
+# TYPE django_http_requests_latency_including_middlewares_seconds_created gauge
+django_http_requests_latency_including_middlewares_seconds_created 1.7960542489350393e+09
+# HELP django_http_requests_unknown_latency_including_middlewares_total Count of requests for which the latency was unknown (when computing django_http_requests_latency_including_middlewares_seconds).
+# TYPE django_http_requests_unknown_latency_including_middlewares_total counter
+django_http_requests_unknown_latency_including_middlewares_total 0.0
+# HELP django_http_requests_unknown_latency_including_middlewares_created Count of requests for which the latency was unknown (when computing django_http_requests_latency_including_middlewares_seconds).
+# TYPE django_http_requests_unknown_latency_including_middlewares_created gauge
+django_http_requests_unknown_latency_including_middlewares_created 1.7960542489352145e+09
+# HELP django_http_requests_latency_seconds_by_view_method Histogram of request processing time labelled by view.
+# TYPE django_http_requests_latency_seconds_by_view_method histogram
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.01",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.025",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.05",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.075",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.1",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.25",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.5",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.75",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="1.0",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="2.5",method="GET",view="health_live_root"} 701.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="5.0",method="GET",view="health_live_root"} 702.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="7.5",method="GET",view="health_live_root"} 702.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="10.0",method="GET",view="health_live_root"} 702.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="25.0",method="GET",view="health_live_root"} 702.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="50.0",method="GET",view="health_live_root"} 702.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="75.0",method="GET",view="health_live_root"} 702.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="+Inf",method="GET",view="health_live_root"} 702.0
+django_http_requests_latency_seconds_by_view_method_count{method="GET",view="health_live_root"} 702.0
+django_http_requests_latency_seconds_by_view_method_sum{method="GET",view="health_live_root"} 5.191497077996701
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.01",method="GET",view="prometheus-django-metrics"} 0.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.025",method="GET",view="prometheus-django-metrics"} 2.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.05",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.075",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.1",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.25",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.5",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="0.75",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="1.0",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="2.5",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="5.0",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="7.5",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="10.0",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="25.0",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="50.0",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="75.0",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_bucket{le="+Inf",method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_count{method="GET",view="prometheus-django-metrics"} 3.0
+django_http_requests_latency_seconds_by_view_method_sum{method="GET",view="prometheus-django-metrics"} 0.06737220000013622
+# HELP django_http_requests_latency_seconds_by_view_method_created Histogram of request processing time labelled by view.
+# TYPE django_http_requests_latency_seconds_by_view_method_created gauge
+django_http_requests_latency_seconds_by_view_method_created{method="GET",view="health_live_root"} 1.796054253808872e+09
+django_http_requests_latency_seconds_by_view_method_created{method="GET",view="prometheus-django-metrics"} 1.7960542759134016e+09
+# HELP django_http_requests_unknown_latency_total Count of requests for which the latency was unknown.
+# TYPE django_http_requests_unknown_latency_total counter
+django_http_requests_unknown_latency_total 0.0
+# HELP django_http_requests_unknown_latency_created Count of requests for which the latency was unknown.
+# TYPE django_http_requests_unknown_latency_created gauge
+django_http_requests_unknown_latency_created 1.796054248935342e+09
+# HELP django_http_ajax_requests_total Count of AJAX requests.
+# TYPE django_http_ajax_requests_total counter
+django_http_ajax_requests_total 0.0
+# HELP django_http_ajax_requests_created Count of AJAX requests.
+# TYPE django_http_ajax_requests_created gauge
+django_http_ajax_requests_created 1.796054248935422e+09
+# HELP django_http_requests_total_by_method_total Count of requests by method.
+# TYPE django_http_requests_total_by_method_total counter
+django_http_requests_total_by_method_total{method="GET"} 706.0
+# HELP django_http_requests_total_by_method_created Count of requests by method.
+# TYPE django_http_requests_total_by_method_created gauge
+django_http_requests_total_by_method_created{method="GET"} 1.7960542489796324e+09
+# HELP django_http_requests_total_by_transport_total Count of requests by transport.
+# TYPE django_http_requests_total_by_transport_total counter
+django_http_requests_total_by_transport_total{transport="http"} 706.0
+# HELP django_http_requests_total_by_transport_created Count of requests by transport.
+# TYPE django_http_requests_total_by_transport_created gauge
+django_http_requests_total_by_transport_created{transport="http"} 1.7960542489796808e+09
+# HELP django_http_requests_total_by_view_transport_method_total Count of requests by view, transport, method.
+# TYPE django_http_requests_total_by_view_transport_method_total counter
+django_http_requests_total_by_view_transport_method_total{method="GET",transport="http",view="health_live_root"} 702.0
+django_http_requests_total_by_view_transport_method_total{method="GET",transport="http",view="prometheus-django-metrics"} 4.0
+# HELP django_http_requests_total_by_view_transport_method_created Count of requests by view, transport, method.
+# TYPE django_http_requests_total_by_view_transport_method_created gauge
+django_http_requests_total_by_view_transport_method_created{method="GET",transport="http",view="health_live_root"} 1.796054253808036e+09
+django_http_requests_total_by_view_transport_method_created{method="GET",transport="http",view="prometheus-django-metrics"} 1.7960542758947747e+09
+# HELP django_http_requests_body_total_bytes Histogram of requests by body size.
+# TYPE django_http_requests_body_total_bytes histogram
+django_http_requests_body_total_bytes_bucket{le="0.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="1.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="2.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="4.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="8.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="16.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="32.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="64.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="128.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="256.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="512.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="1024.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="2048.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="4096.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="8192.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="16384.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="32768.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="65536.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="131072.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="262144.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="524288.0"} 706.0
+django_http_requests_body_total_bytes_bucket{le="1.048576e+06"} 706.0
+django_http_requests_body_total_bytes_bucket{le="2.097152e+06"} 706.0
+django_http_requests_body_total_bytes_bucket{le="4.194304e+06"} 706.0
+django_http_requests_body_total_bytes_bucket{le="8.388608e+06"} 706.0
+django_http_requests_body_total_bytes_bucket{le="1.6777216e+07"} 706.0
+django_http_requests_body_total_bytes_bucket{le="3.3554432e+07"} 706.0
+django_http_requests_body_total_bytes_bucket{le="6.7108864e+07"} 706.0
+django_http_requests_body_total_bytes_bucket{le="1.34217728e+08"} 706.0
+django_http_requests_body_total_bytes_bucket{le="2.68435456e+08"} 706.0
+django_http_requests_body_total_bytes_bucket{le="5.36870912e+08"} 706.0
+django_http_requests_body_total_bytes_bucket{le="+Inf"} 706.0
+django_http_requests_body_total_bytes_count 706.0
+django_http_requests_body_total_bytes_sum 0.0
+# HELP django_http_requests_body_total_bytes_created Histogram of requests by body size.
+# TYPE django_http_requests_body_total_bytes_created gauge
+django_http_requests_body_total_bytes_created 1.7960542489356644e+09
+# HELP django_http_responses_total_by_templatename_total Count of responses by template name.
+# TYPE django_http_responses_total_by_templatename_total counter
+django_http_responses_total_by_templatename_total{templatename="None"} 702.0
+# HELP django_http_responses_total_by_templatename_created Count of responses by template name.
+# TYPE django_http_responses_total_by_templatename_created gauge
+django_http_responses_total_by_templatename_created{templatename="None"} 1.7960542538086061e+09
+# HELP django_http_responses_total_by_status_total Count of responses by status.
+# TYPE django_http_responses_total_by_status_total counter
+django_http_responses_total_by_status_total{status="200"} 705.0
+# HELP django_http_responses_total_by_status_created Count of responses by status.
+# TYPE django_http_responses_total_by_status_created gauge
+django_http_responses_total_by_status_created{status="200"} 1.7960542538087213e+09
+# HELP django_http_responses_total_by_status_view_method_total Count of responses by status, view, method.
+# TYPE django_http_responses_total_by_status_view_method_total counter
+django_http_responses_total_by_status_view_method_total{method="GET",status="200",view="health_live_root"} 702.0
+django_http_responses_total_by_status_view_method_total{method="GET",status="200",view="prometheus-django-metrics"} 3.0
+# HELP django_http_responses_total_by_status_view_method_created Count of responses by status, view, method.
+# TYPE django_http_responses_total_by_status_view_method_created gauge
+django_http_responses_total_by_status_view_method_created{method="GET",status="200",view="health_live_root"} 1.7960542538087704e+09
+django_http_responses_total_by_status_view_method_created{method="GET",status="200",view="prometheus-django-metrics"} 1.7960542759133508e+09
+# HELP django_http_responses_body_total_bytes Histogram of responses by body size.
+# TYPE django_http_responses_body_total_bytes histogram
+django_http_responses_body_total_bytes_bucket{le="0.0"} 0.0
+django_http_responses_body_total_bytes_bucket{le="1.0"} 0.0
+django_http_responses_body_total_bytes_bucket{le="2.0"} 0.0
+django_http_responses_body_total_bytes_bucket{le="4.0"} 0.0
+django_http_responses_body_total_bytes_bucket{le="8.0"} 0.0
+django_http_responses_body_total_bytes_bucket{le="16.0"} 0.0
+django_http_responses_body_total_bytes_bucket{le="32.0"} 0.0
+django_http_responses_body_total_bytes_bucket{le="64.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="128.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="256.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="512.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="1024.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="2048.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="4096.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="8192.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="16384.0"} 702.0
+django_http_responses_body_total_bytes_bucket{le="32768.0"} 705.0
+django_http_responses_body_total_bytes_bucket{le="65536.0"} 705.0
+django_http_responses_body_total_bytes_bucket{le="131072.0"} 705.0
+django_http_responses_body_total_bytes_bucket{le="262144.0"} 705.0
+django_http_responses_body_total_bytes_bucket{le="524288.0"} 705.0
+django_http_responses_body_total_bytes_bucket{le="1.048576e+06"} 705.0
+django_http_responses_body_total_bytes_bucket{le="2.097152e+06"} 705.0
+django_http_responses_body_total_bytes_bucket{le="4.194304e+06"} 705.0
+django_http_responses_body_total_bytes_bucket{le="8.388608e+06"} 705.0
+django_http_responses_body_total_bytes_bucket{le="1.6777216e+07"} 705.0
+django_http_responses_body_total_bytes_bucket{le="3.3554432e+07"} 705.0
+django_http_responses_body_total_bytes_bucket{le="6.7108864e+07"} 705.0
+django_http_responses_body_total_bytes_bucket{le="1.34217728e+08"} 705.0
+django_http_responses_body_total_bytes_bucket{le="2.68435456e+08"} 705.0
+django_http_responses_body_total_bytes_bucket{le="5.36870912e+08"} 705.0
+django_http_responses_body_total_bytes_bucket{le="+Inf"} 705.0
+django_http_responses_body_total_bytes_count 705.0
+django_http_responses_body_total_bytes_sum 117692.0
+# HELP django_http_responses_body_total_bytes_created Histogram of responses by body size.
+# TYPE django_http_responses_body_total_bytes_created gauge
+django_http_responses_body_total_bytes_created 1.7960542489360535e+09
+# HELP django_http_responses_total_by_charset_total Count of responses by charset.
+# TYPE django_http_responses_total_by_charset_total counter
+django_http_responses_total_by_charset_total{charset="utf-8"} 705.0
+# HELP django_http_responses_total_by_charset_created Count of responses by charset.
+# TYPE django_http_responses_total_by_charset_created gauge
+django_http_responses_total_by_charset_created{charset="utf-8"} 1.7960542538088243e+09
+# HELP django_http_responses_streaming_total Count of streaming responses.
+# TYPE django_http_responses_streaming_total counter
+django_http_responses_streaming_total 0.0
+# HELP django_http_responses_streaming_created Count of streaming responses.
+# TYPE django_http_responses_streaming_created gauge
+django_http_responses_streaming_created 1.7960542489363592e+09
+# HELP django_http_exceptions_total_by_type_total Count of exceptions by object type.
+# TYPE django_http_exceptions_total_by_type_total counter
+# HELP django_http_exceptions_total_by_view_total Count of exceptions by view.
+# TYPE django_http_exceptions_total_by_view_total counter

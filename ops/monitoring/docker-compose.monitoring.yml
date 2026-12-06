@@ -61,6 +61,23 @@ services:
       - monitoring
       - supplyforge_net
 
+  # Blackbox provides external-facing HTTP, TCP and opt-in ICMP checks. It
+  # complements (rather than replaces) exporter metrics: a dependency can be
+  # reachable at its port while its exporter or application is still degraded.
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: supplyforge_blackbox_exporter
+    restart: unless-stopped
+    cap_add:
+      - NET_RAW
+    volumes:
+      - ./blackbox/blackbox.yml:/config/blackbox.yml:ro
+    command:
+      - '--config.file=/config/blackbox.yml'
+    networks:
+      - monitoring
+      - supplyforge_net
+
   node-exporter:
     image: prom/node-exporter:v1.7.0
     container_name: supplyforge_node_exporter

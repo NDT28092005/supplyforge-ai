@@ -83,12 +83,19 @@ class ExplanationRepository:
         ModelClass = self._get_model_class()
         if ModelClass is not None:
             try:
+                if session_id:
+                    from supplyforge.models import IngestionSession
+                    if not IngestionSession.objects.filter(id=session_id).exists():
+                        raise ExplanationRepositoryError(
+                            f"PERSISTENCE_REJECTED: Unknown ingestion session '{session_id}'."
+                        )
                 # Idempotency check: look for identical execution record
                 existing = ModelClass.objects.filter(
                     sku=sku,
                     model_version=m_ver,
                     explanation_version=e_ver,
-                    generated_at=gen_at_str
+                    generated_at=gen_at_str,
+                    session_id=session_id,
                 ).first()
 
                 if existing:
@@ -96,6 +103,7 @@ class ExplanationRepository:
                     return existing.explanation_payload
 
                 record = ModelClass.objects.create(
+                    session_id=session_id,
                     sku=sku,
                     canonical_sku_id=explanation_payload.get("canonical_sku_id"),
                     product_name=explanation_payload.get("product_name"),
@@ -110,6 +118,8 @@ class ExplanationRepository:
                     generated_at=gen_at_str
                 )
                 return record.explanation_payload
+            except ExplanationRepositoryError:
+                raise
             except Exception as e:
                 logger.error("Failed to save explanation in Django DB: %s. Using file storage.", e)
 

@@ -346,3 +346,41 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Same compact Vietnamese type system as the import-first home page. */
+.about-page,
+.about-page :is(button, h1, h2, h3, p, small, strong, span, b) {
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif !important;
+}
+
+.about-page .eyebrow,
+.about-page .section-caption,
+.about-page .card-label,
+.about-page .section-index,
+.about-page .rail-index,
+.about-page .context-grid span,
+.about-page .version-track > div > span {
+  letter-spacing: .01em;
+  text-transform: none;
+}
+
+.about-page .internal-hero { gap: clamp(1.6rem, 4vw, 3.5rem); }
+.about-page .internal-hero h1 { font-size: clamp(2.35rem, 4.2vw, 4.2rem); line-height: 1.06; max-width: 14ch; }
+.about-page .internal-hero__copy > p:not(.eyebrow) { font-size: .92rem; line-height: 1.6; max-width: 42rem; }
+.about-page .about-signal-card { box-shadow: none; }
+.about-page .about-signal-card p { line-height: 1.55; }
+.about-page .mini-window b { font-size: .62rem; }
+.about-page .about-section { padding-block: clamp(3.75rem, 7vw, 5.5rem); }
+.about-page .section-heading h2 { font-size: clamp(2rem, 3.6vw, 3.35rem); max-width: 18ch; }
+.about-page .context-grid p,
+.about-page .principle-rail p,
+.about-page .evidence-intro > p:last-child { line-height: 1.6; }
+
+.about-page .section-heading {
+  display: block;
+  margin-inline: auto;
+  max-width: 52rem;
+  text-align: center;
+}
+
+.about-page .section-heading h2 { margin-inline: auto; max-width: 21ch; }

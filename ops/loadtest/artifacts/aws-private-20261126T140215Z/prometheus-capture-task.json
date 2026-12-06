@@ -1,0 +1,104 @@
+{
+    "tasks": [
+        {
+            "attachments": [
+                {
+                    "id": "648b796b-2f02-4463-b458-5bc0647d059c",
+                    "type": "ElasticNetworkInterface",
+                    "status": "DELETED",
+                    "details": [
+                        {
+                            "name": "subnetId",
+                            "value": "subnet-0e51921619c41fb36"
+                        },
+                        {
+                            "name": "networkInterfaceId",
+                            "value": "eni-0f6e4bd3f0e515188"
+                        },
+                        {
+                            "name": "macAddress",
+                            "value": "06:ff:db:5e:4a:87"
+                        },
+                        {
+                            "name": "privateDnsName",
+                            "value": "ip-10-20-137-1.ap-southeast-1.compute.internal"
+                        },
+                        {
+                            "name": "privateIPv4Address",
+                            "value": "10.20.137.1"
+                        }
+                    ]
+                }
+            ],
+            "attributes": [
+                {
+                    "name": "ecs.cpu-architecture",
+                    "value": "x86_64"
+                }
+            ],
+            "availabilityZone": "ap-southeast-1a",
+            "clusterArn": "arn:aws:ecs:ap-southeast-1:410244642625:cluster/sf-staging",
+            "connectivity": "CONNECTED",
+            "connectivityAt": "2026-11-26T14:37:14.976000+00:00",
+            "containers": [
+                {
+                    "containerArn": "arn:aws:ecs:ap-southeast-1:410244642625:container/sf-staging/761fac406d704e5d8c1ed5421e459adf/d4a0850d-4237-4e51-aa3b-c04456053a46",
+                    "taskArn": "arn:aws:ecs:ap-southeast-1:410244642625:task/sf-staging/761fac406d704e5d8c1ed5421e459adf",
+                    "name": "capture",
+                    "image": "curlimages/curl:8.6.0",
+                    "imageDigest": "sha256:c3b8bee303c6c6beed656cfc921218c529d65aa61114eb9e27c62047a1271b9b",
+                    "runtimeId": "761fac406d704e5d8c1ed5421e459adf-4237826497",
+                    "lastStatus": "STOPPED",
+                    "exitCode": 28,
+                    "networkBindings": [],
+                    "networkInterfaces": [
+                        {
+                            "attachmentId": "648b796b-2f02-4463-b458-5bc0647d059c",
+                            "privateIpv4Address": "10.20.137.1"
+                        }
+                    ],
+                    "healthStatus": "UNKNOWN",
+                    "cpu": "0"
+                }
+            ],
+            "cpu": "256",
+            "createdAt": "2026-11-26T14:37:12.265000+00:00",
+            "desiredStatus": "STOPPED",
+            "enableExecuteCommand": false,
+            "executionStoppedAt": "2026-11-26T14:39:38.187000+00:00",
+            "group": "family:sf-staging-evaluation-capture",
+            "healthStatus": "UNKNOWN",
+            "lastStatus": "STOPPED",
+            "launchType": "FARGATE",
+            "memory": "512",
+            "overrides": {
+                "containerOverrides": [
+                    {
+                        "name": "capture"
+                    }
+                ],
+                "inferenceAcceleratorOverrides": []
+            },
+            "platformVersion": "1.4.0",
+            "platformFamily": "Linux",
+            "pullStartedAt": "2026-11-26T14:37:23.286000+00:00",
+            "pullStoppedAt": "2026-11-26T14:37:28.344000+00:00",
+            "startedAt": "2026-11-26T14:37:28.545000+00:00",
+            "stopCode": "EssentialContainerExited",
+            "stoppedAt": "2026-11-26T14:40:01.291000+00:00",
+            "stoppedReason": "Essential container in task exited",
+            "stoppingAt": "2026-11-26T14:39:48.218000+00:00",
+            "tags": [],
+            "taskArn": "arn:aws:ecs:ap-southeast-1:410244642625:task/sf-staging/761fac406d704e5d8c1ed5421e459adf",
+            "taskDefinitionArn": "arn:aws:ecs:ap-southeast-1:410244642625:task-definition/sf-staging-evaluation-capture:5",
+            "version": 5,
+            "ephemeralStorage": {
+                "sizeInGiB": 20
+            },
+            "fargateEphemeralStorage": {
+                "sizeInGiB": 20
+            }
+        }
+    ],
+    "failures": []
+}

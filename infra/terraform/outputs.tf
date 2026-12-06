@@ -17,6 +17,18 @@ output "staging" {
   }
 }
 
+output "evaluation_harness" {
+  description = "Private-only addresses and task definitions for a temporary load-test run. Null unless explicitly enabled."
+  value = var.enable_evaluation_harness ? {
+    namespace                   = local.evaluation_namespace_name
+    api_hostname                = local.evaluation_api_hostname
+    prometheus_hostname         = local.evaluation_prometheus_hostname
+    security_group_id           = aws_security_group.evaluation[0].id
+    k6_task_definition_arn      = aws_ecs_task_definition.evaluation_k6[0].arn
+    capture_task_definition_arn = aws_ecs_task_definition.evaluation_capture[0].arn
+  } : null
+}
+
 output "django_secret_arn" {
   description = "ARN injected into ECS; the secret value is never output."
   value       = aws_secretsmanager_secret.django.arn

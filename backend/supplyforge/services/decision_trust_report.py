@@ -11,6 +11,7 @@ from django.db.models import Count
 
 from supplyforge.models.decision import DecisionAuditEventRecord, DecisionRecord
 from supplyforge.models.action_plan import ActionPlanEventRecord, ActionPlanRecord
+from supplyforge.services.decision_source_policy import csv_bound_decisions, source_policy_payload
 
 
 class DecisionTrustReportService:
@@ -35,11 +36,13 @@ class DecisionTrustReportService:
 
     @classmethod
     def _current(cls, workspace_id: int):
-        return DecisionRecord.objects.filter(
-            workspace_id=workspace_id,
-            assessment_run__status='COMPLETED',
-            assessment_run__is_current=True,
-        ).exclude(status='SUPERSEDED')
+        return csv_bound_decisions(
+            DecisionRecord.objects.filter(
+                workspace_id=workspace_id,
+                assessment_run__status='COMPLETED',
+                assessment_run__is_current=True,
+            ).exclude(status='SUPERSEDED')
+        )
 
     @classmethod
     def build(cls, *, workspace_id: int) -> dict[str, Any]:
@@ -63,7 +66,7 @@ class DecisionTrustReportService:
 
         since = timezone.now() - timedelta(days=90)
         events = DecisionAuditEventRecord.objects.filter(
-            decision__workspace_id=workspace_id,
+            decision__in=current,
             event_type='DECISION_REJECTED',
             timestamp__gte=since,
         ).order_by('-timestamp').values_list('metadata', flat=True)[:cls.RECENT_FEEDBACK_LIMIT]
@@ -82,6 +85,7 @@ class DecisionTrustReportService:
         ]
         override_rows = ActionPlanRecord.objects.filter(
             workspace_id=workspace_id,
+            decision_id__in=current.values('decision_id'),
             strategy_override_reason_code__gt='',
             created_at__gte=since,
         ).values('strategy_override_reason_code').annotate(count=Count('plan_id')).order_by('-count', 'strategy_override_reason_code')[:4]
@@ -91,6 +95,7 @@ class DecisionTrustReportService:
                 feedback_items.append({'label': label, 'count': int(row['count'])})
         return {
             'version': 'DECISION_DATA_STATUS_V1',
+            'decision_source': source_policy_payload(),
             'state': state,
             'title': title,
             'message': message,
@@ -118,9 +123,11 @@ class DecisionTrustReportService:
         """Summarise operational friction, never learn policy from sparse feedback."""
         days = max(1, min(int(days), 90))
         since = timezone.now() - timedelta(days=days)
+        decisions = csv_bound_decisions(DecisionRecord.objects.filter(workspace_id=workspace_id))
+        decision_ids = decisions.values('decision_id')
         feedback = Counter()
         feedback_events = DecisionAuditEventRecord.objects.filter(
-            decision__workspace_id=workspace_id,
+            decision__in=decisions,
             event_type='DECISION_REJECTED',
             timestamp__gte=since,
         ).values_list('metadata', flat=True)
@@ -134,7 +141,9 @@ class DecisionTrustReportService:
                 feedback_total += 1
 
         overrides = Counter()
-        plans = ActionPlanRecord.objects.filter(workspace_id=workspace_id, created_at__gte=since)
+        plans = ActionPlanRecord.objects.filter(
+            workspace_id=workspace_id, decision_id__in=decision_ids, created_at__gte=since,
+        )
         for code in plans.exclude(strategy_override_reason_code='').values_list('strategy_override_reason_code', flat=True):
             if str(code) in cls.OVERRIDE_LABELS:
                 overrides[str(code)] += 1
@@ -142,6 +151,7 @@ class DecisionTrustReportService:
         blocker_events = Counter()
         for metadata in ActionPlanEventRecord.objects.filter(
             plan__workspace_id=workspace_id,
+            plan__decision_id__in=decision_ids,
             timestamp__gte=since,
             event_type__in=['DATA_EVIDENCE_OVERRIDE', 'TASK_UPDATED'],
         ).values_list('event_type', 'metadata').iterator(chunk_size=500):
@@ -152,13 +162,15 @@ class DecisionTrustReportService:
                 blocker_events['Có bước checklist không thực hiện'] += 1
 
         completed = ActionPlanRecord.objects.filter(
-            workspace_id=workspace_id, status='COMPLETED', completed_at__gte=since,
+            workspace_id=workspace_id, decision_id__in=decision_ids,
+            status='COMPLETED', completed_at__gte=since,
         )
         observed = completed.filter(observed_outcome__status='OBSERVED').count()
         partial = completed.filter(observed_outcome__status='PARTIAL').count()
         unavailable = completed.count() - observed - partial
         return {
             'version': 'DECISION_LEARNING_REPORT_V1',
+            'decision_source': source_policy_payload(),
             'period': {'days': days, 'from': since.date().isoformat(), 'to': timezone.localdate().isoformat()},
             'merchant_choices': {
                 'recorded_count': feedback_total,

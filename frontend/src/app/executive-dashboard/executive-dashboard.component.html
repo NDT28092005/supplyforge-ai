@@ -3,14 +3,15 @@
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <!-- 1. TIÊU ĐỀ TRANG TỔNG QUAN                                         -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div data-motion="header" class="operations-hero bg-white border border-slate-200 p-6 sm:p-8 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+  <div data-motion="header" class="operations-hero executive-hero bg-white border border-slate-200 p-6 sm:p-8 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-6">
     <div class="space-y-1">
       <h1 class="font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
-        Bảng điều hành tồn kho
+        Hôm nay, kho hàng cần chú ý gì?
       </h1>
       <p class="text-slate-500 text-sm font-normal">
-        Tổng hợp rủi ro tiêu thụ, giá trị tồn và ưu tiên giải phóng vốn theo bộ dữ liệu hiện hành.
+        Theo dõi SKU bán chậm, giá trị vốn đang đứng yên và điểm bắt đầu phù hợp để cải thiện vòng quay kho.
       </p>
+      <p class="text-amber-700 text-xs font-medium">CSV và Odoo là hai nguồn độc lập; không cộng gộp hoặc so sánh trực tiếp điểm ưu tiên giữa hai nguồn.</p>
     </div>
 
     <!-- Header Controls -->
@@ -35,7 +36,7 @@
   <div *ngIf="viewState === 'error'" role="alert" class="bg-rose-50 border border-rose-200 rounded-2xl p-8 text-center space-y-4 shadow-xs">
     <h3 class="text-base font-bold text-rose-900">Chưa thể tải báo cáo vận hành</h3>
     <p class="text-xs text-rose-700 font-medium max-w-lg mx-auto">{{ loadError }}</p>
-    <button (click)="fetchDashboardData()" class="px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-semibold text-xs transition-all cursor-pointer">Thử tải lại</button>
+    <button (click)="fetchDashboardData()" class="px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-semibold text-xs transition-colors cursor-pointer">Thử tải lại</button>
   </div>
 
   <!-- Thông báo khi chưa có dữ liệu -->
@@ -48,7 +49,7 @@
           : 'Tải tệp dữ liệu bán hàng để khởi tạo báo cáo điều hành và đánh giá rủi ro.' }}
       </p>
     </div>
-    <button *ngIf="sourceMode === 'CSV'" (click)="goToImport()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-all cursor-pointer shadow-xs inline-flex items-center gap-2">
+    <button *ngIf="sourceMode === 'CSV'" (click)="goToImport()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors cursor-pointer shadow-xs inline-flex items-center gap-2">
       <span>Nạp tệp CSV</span>
     </button>
   </div>
@@ -59,15 +60,16 @@
     <strong class="shrink-0 text-sky-950">Odoo</strong>
     <span class="min-w-0 flex-1 truncate">{{ selectedOdooConnectionName }} · Dữ liệu đến {{ sourceMetadata.data_as_of || 'chưa xác định' }} · {{ sourceMetadata.coverage?.scored_skus || 0 }}/{{ sourceMetadata.coverage?.total_source_skus || 0 }} SKU được đưa vào chỉ số điều hành.</span>
     <span *ngIf="sourceMetadata.is_stale" class="ml-auto shrink-0 font-semibold text-amber-800">Cần đồng bộ</span>
+    <p class="w-full border-t border-sky-200 pt-2 text-sky-800">{{ sourceMetadata.score_contract?.cross_source_comparison?.message || 'Điểm ưu tiên Odoo chỉ được diễn giải trong phạm vi nguồn Odoo hiện tại.' }}</p>
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <!-- 2. LUỒNG PHÂN TÍCH TỪNG BƯỚC (DRILL DOWN STEPPER BANNER)           -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div data-motion="panel" class="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-3">
+  <div data-motion="panel" class="executive-path bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-3">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-      <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">
-        Luồng phân tích từng bước
+      <span class="text-xs font-semibold text-slate-700">
+        Từ cảnh báo đến hành động
       </span>
       <span class="text-xs text-slate-400 font-medium hidden sm:inline">Nhấp vào từng bước để chuyển nhanh đến màn hình phân tích</span>
     </div>
@@ -75,7 +77,7 @@
     <!-- Stepper Grid (Clean Minimalist Number Badges) -->
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
       <button *ngFor="let s of drillDownSteps" (click)="onNavigateToStage(s.stage)"
-        class="p-3 rounded-xl text-left border transition-all cursor-pointer flex flex-col justify-between group active:scale-95"
+        class="p-3 rounded-xl text-left border transition-colors cursor-pointer flex flex-col justify-between group active:scale-[0.98]"
         [ngClass]="s.stage === 'dashboard' ? 'bg-indigo-50 border-indigo-200 text-indigo-900 shadow-xs' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'">
         <div class="flex items-center justify-between">
           <span class="w-5 h-5 rounded-full flex items-center justify-center font-bold text-[11px]"
@@ -95,11 +97,11 @@
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <!-- 3. CÂU TRẢ LỜI TRỰC DIỆN: "CỬA HÀNG ĐANG THẾ NÀO?"                  -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div data-motion="panel" class="bg-white border border-slate-200 p-6 sm:p-7 rounded-2xl shadow-xs space-y-4">
+  <div data-motion="panel" class="executive-verdict bg-white border border-slate-200 p-6 sm:p-7 rounded-2xl shadow-xs space-y-4">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
       <div class="flex items-center gap-3">
-        <h2 class="text-base font-bold text-slate-900 uppercase tracking-wider">
-          Đánh giá danh mục hiện tại
+        <h2 class="text-base font-semibold text-slate-900">
+          Tình hình danh mục hiện tại
         </h2>
         <span class="px-3 py-1 rounded-lg text-xs font-bold"
           [ngClass]="shopHealthSummary.statusLevel === 'HIGH_RISK' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'">
@@ -130,20 +132,20 @@
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <!-- 4. LƯỚI 5 CHỈ SỐ SỨC KHỎE KHO HÀNG                                 -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div class="space-y-3">
+  <div class="executive-metrics space-y-3">
     <div class="flex items-center justify-between">
-      <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wider">
+      <h3 class="font-semibold text-sm text-slate-800">
         Chỉ số điều hành trọng yếu
       </h3>
       <span class="text-xs text-slate-400 font-medium">Cập nhật theo dữ liệu thực tế</span>
     </div>
 
     <!-- 5 KPI Cards Grid (Consistent Clean White Style) -->
-    <div data-motion="priority" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+    <div data-motion="priority" class="executive-kpis grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
 
       <!-- Chỉ số 1: Sản phẩm đang theo dõi -->
       <div (click)="onNavigateToStage('slow-moving-risk')" title="Xem danh sách sản phẩm theo dõi"
-        class="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-indigo-300 hover:shadow-md transition-all cursor-pointer group">
+        class="metric-card metric-card--context bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-indigo-300 hover:shadow-md transition-colors cursor-pointer group">
         <div class="text-xs text-slate-500 font-semibold">
           Sản phẩm đang theo dõi
         </div>
@@ -158,7 +160,7 @@
 
       <!-- Chỉ số 2: Sản phẩm rủi ro cao -->
       <div (click)="onNavigateToStage('slow-moving-risk')" title="Xem sản phẩm rủi ro cao"
-        class="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-rose-300 hover:shadow-md transition-all cursor-pointer group">
+        class="metric-card metric-card--critical bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-rose-300 hover:shadow-md transition-colors cursor-pointer group">
         <div class="text-xs text-rose-600 font-semibold">
           Sản phẩm rủi ro cao
         </div>
@@ -173,7 +175,7 @@
 
       <!-- Chỉ số 3: Ước tính tổng vốn đọng -->
       <div (click)="onNavigateToStage('capital-exposure')" title="Xem đánh giá tổng vốn đọng"
-        class="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-indigo-300 hover:shadow-md transition-all cursor-pointer group">
+        class="metric-card bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-indigo-300 hover:shadow-md transition-colors cursor-pointer group">
         <div class="text-xs text-slate-600 font-semibold">
           Tổng giá trị vốn tồn kho
         </div>
@@ -188,7 +190,7 @@
 
       <!-- Chỉ số 4: Vốn đang gặp rủi ro -->
       <div (click)="onNavigateToStage('capital-exposure')" title="Xem vốn gặp rủi ro"
-        class="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-amber-300 hover:shadow-md transition-all cursor-pointer group">
+        class="metric-card metric-card--risk bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-amber-300 hover:shadow-md transition-colors cursor-pointer group">
         <div class="text-xs text-amber-700 font-semibold">
           Vốn đang gặp rủi ro
         </div>
@@ -203,7 +205,7 @@
 
       <!-- Chỉ số 5: Vốn đọng lâu ngày (>90 ngày) -->
       <div (click)="onNavigateToStage('capital-exposure')" title="Xem vốn đọng lâu ngày"
-        class="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-rose-300 hover:shadow-md transition-all cursor-pointer group">
+        class="metric-card metric-card--critical bg-white border border-slate-200 p-5 rounded-2xl shadow-xs space-y-2 hover:border-rose-300 hover:shadow-md transition-colors cursor-pointer group">
         <div class="text-xs text-rose-700 font-semibold">
           Vốn lưu kho lâu (>90 ngày)
         </div>
@@ -222,12 +224,12 @@
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <!-- 5. TỶ LỆ PHÂN BỔ KHO HÀNG & NỔI BẬT CẦN CHÚ Ý                        -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div data-motion="panel" class="grid grid-cols-1 lg:grid-cols-2 gap-6 overflow-visible">
+  <div data-motion="panel" class="executive-evidence grid grid-cols-1 lg:grid-cols-2 gap-6 overflow-visible">
 
     <!-- CỘT TRÁI: TỶ LỆ PHÂN BỔ KHO HÀNG -->
     <div class="bg-white border border-slate-200 p-6 rounded-2xl shadow-xs space-y-4 overflow-visible">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="font-bold text-sm text-slate-900 uppercase tracking-wider">
+        <h3 class="font-semibold text-sm text-slate-900">
           Cơ cấu danh mục theo mức rủi ro
         </h3>
         <span class="text-xs text-slate-400 font-medium">Theo số lượng SKU</span>
@@ -256,7 +258,7 @@
     <div class="bg-white border border-slate-200 p-6 rounded-2xl shadow-xs flex flex-col justify-between space-y-4">
       <div>
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 class="font-bold text-sm text-slate-900 uppercase tracking-wider">
+          <h3 class="font-semibold text-sm text-slate-900">
             Điểm nổi bật cần chú ý
           </h3>
           <span class="text-xs text-slate-400 font-medium">Tóm tắt rủi ro</span>
@@ -291,11 +293,11 @@
 
   </div>
 
-  <div data-motion="panel" class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+  <div data-motion="panel" class="executive-analysis grid grid-cols-1 xl:grid-cols-2 gap-6">
     <section class="bg-white border border-slate-200 p-6 rounded-2xl shadow-xs space-y-4">
       <div class="flex flex-col gap-1 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 class="font-bold text-sm text-slate-900 uppercase tracking-wider">Giá trị vốn theo mức rủi ro</h3>
+          <h3 class="font-semibold text-sm text-slate-900">Giá trị vốn theo mức rủi ro</h3>
           <p class="mt-0.5 text-xs text-slate-500">So sánh giá trị tồn kho giữa bốn cấp độ rủi ro; chọn biểu đồ để mở phân tích vốn.</p>
         </div>
         <span class="text-xs font-medium text-slate-400">Theo giá trị vốn</span>
@@ -309,7 +311,7 @@
     <section class="bg-white border border-slate-200 p-6 rounded-2xl shadow-xs space-y-4">
       <div class="flex flex-col gap-1 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 class="font-bold text-sm text-slate-900 uppercase tracking-wider">SKU ưu tiên theo giá trị vốn rủi ro</h3>
+          <h3 class="font-semibold text-sm text-slate-900">SKU ưu tiên theo giá trị vốn rủi ro</h3>
           <p class="mt-0.5 text-xs text-slate-500">Xếp hạng theo giá trị vốn ước tính; chọn một cột để mở đánh giá SKU.</p>
         </div>
         <span class="text-xs font-medium text-slate-400">Tối đa 5 SKU</span>
@@ -324,11 +326,11 @@
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <!-- 6. SẢN PHẨM ƯU TIÊN XỬ LÝ HÔM NAY                                  -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div class="bg-white border border-slate-200 p-6 sm:p-7 rounded-2xl shadow-xs space-y-4">
+  <div class="executive-priority bg-white border border-slate-200 p-6 sm:p-7 rounded-2xl shadow-xs space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <div>
-        <h3 class="font-bold text-sm text-slate-900 uppercase tracking-wider">
-          Danh mục ưu tiên xử lý
+        <h3 class="font-semibold text-sm text-slate-900">
+          Ba SKU nên xem trước
         </h3>
         <p class="text-slate-500 text-xs mt-0.5 font-normal">Ba SKU có giá trị vốn tồn đọng ước tính cao nhất trong danh mục rủi ro.</p>
       </div>

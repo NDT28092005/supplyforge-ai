@@ -1,13 +1,11 @@
 <main sfPageMotion class="public-page blog-page">
-  <div *ngIf="loading" class="public-loading"><span></span>Đang tải thư viện chuyên môn</div>
-
-  <ng-container *ngIf="!loading && !selectedArticle">
+  <ng-container *ngIf="!selectedArticle">
     <section data-motion="header" class="blog-hero" aria-labelledby="blog-heading">
       <div>
-        <p class="eyebrow"><span class="eyebrow-dot"></span> Thư viện chuyên môn</p>
+        <p class="eyebrow">Thư viện chuyên môn</p>
         <h1 id="blog-heading">Khung tham chiếu cho các quyết định về danh mục và tồn kho.</h1>
       </div>
-      <p>Những nội dung nền tảng về hàng chậm luân chuyển, dữ liệu theo thời gian và cách tổ chức thảo luận dựa trên bằng chứng vận hành.</p>
+      <p>Kiến thức thực hành về hàng chậm luân chuyển và quyết định dựa trên dữ liệu.</p>
     </section>
 
     <section data-motion="priority" class="article-grid" aria-label="Danh sách bài viết">
@@ -22,13 +20,13 @@
           <h2>{{ post.title }}</h2>
           <p>{{ post.summary }}</p>
         </div>
-        <div class="article-card__footer"><span>Đọc bài</span><b aria-hidden="true">↗</b></div>
+        <div class="article-card__footer"><span>Đọc bài</span></div>
       </article>
     </section>
   </ng-container>
 
-  <article *ngIf="!loading && selectedArticle" sfPageMotion data-motion="header" class="article-detail">
-    <button type="button" class="back-link" (click)="backToList()">← Quay lại thư viện chuyên môn</button>
+  <article *ngIf="selectedArticle" sfPageMotion data-motion="header" class="article-detail">
+    <button type="button" class="back-link" (click)="backToList()">Quay lại thư viện chuyên môn</button>
     <div class="article-detail__meta">
       <span>{{ selectedArticle.category || 'Quản trị tồn kho' }}</span>
       <small><ng-container *ngIf="selectedArticle.date">{{ selectedArticle.date }} · </ng-container>{{ selectedArticle.read_time || '5 phút đọc' }}</small>
@@ -46,8 +44,8 @@
     </div>
   </article>
 
-  <section *ngIf="!loading && !selectedArticle" class="blog-cta">
+  <section *ngIf="!selectedArticle" class="blog-cta">
     <div><p class="section-caption">Bắt đầu từ dữ liệu vận hành</p><h2>Đánh giá danh mục của bạn trên một tệp CSV thực tế.</h2></div>
-    <a routerLink="/auth" [queryParams]="{ mode: 'register' }">Tạo không gian làm việc <span aria-hidden="true">↗</span></a>
+    <a routerLink="/auth" [queryParams]="{ mode: 'register' }">Tạo không gian làm việc</a>
   </section>
 </main>

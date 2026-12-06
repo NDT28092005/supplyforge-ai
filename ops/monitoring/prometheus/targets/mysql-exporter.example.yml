@@ -1,0 +1,7 @@
+# Requires the mysqld-exporter database profile to be running.
+- targets:
+    - 'mysqld-exporter:9104'
+  labels:
+    component: 'database'
+    service: 'mysql'
+    monitoring_required: 'true'

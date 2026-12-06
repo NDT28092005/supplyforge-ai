@@ -1,0 +1,6 @@
+- targets:
+    - 'redis-exporter:9121'
+  labels:
+    component: 'cache'
+    service: 'redis'
+    monitoring_required: 'true'

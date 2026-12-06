@@ -25,6 +25,7 @@ from supplyforge.services.action_outcome_reporting import ActionOutcomeEvidenceS
 from supplyforge.services.model_runtime_guard import execution_runtime_status
 from supplyforge.services.action_execution import ActionExecutionService
 from supplyforge.services.action_plan_compatibility import ActionPlanCompatibilityService
+from supplyforge.services.decision_source_policy import decision_is_csv_bound
 
 
 FINAL_STATUSES = {'COMPLETED', 'CANCELLED'}
@@ -571,6 +572,14 @@ class ActionPlanListCreateView(APIView):
             ).first()
             if not decision:
                 return Response({'success': False, 'error': {'code': 'DECISION_NOT_FOUND', 'message': 'Không tìm thấy đề xuất trong workspace hiện tại.'}}, status=status.HTTP_404_NOT_FOUND)
+            if not decision_is_csv_bound(decision):
+                return Response({
+                    'success': False,
+                    'error': {
+                        'code': 'DECISION_SOURCE_NOT_APPROVED',
+                        'message': 'Chỉ có khuyến nghị từ CSV đã công bố mới được lập kế hoạch. Rủi ro Odoo hiện chỉ để theo dõi.',
+                    },
+                }, status=status.HTTP_409_CONFLICT)
             if decision.status != 'ACCEPTED':
                 return Response({
                     'success': False,
@@ -895,6 +904,19 @@ class ActionPlanStatusUpdateView(APIView):
             return Response({'success': True, **_serialize_plan(plan)}, status=status.HTTP_200_OK)
         if new_status not in STATUS_TRANSITIONS.get(plan.status, set()):
             return Response({'success': False, 'error': {'code': 'INVALID_STATUS_TRANSITION', 'message': f'Không thể chuyển từ {plan.status} sang {new_status}.'}}, status=status.HTTP_400_BAD_REQUEST)
+
+        if new_status in {'CONFIRMED', 'IN_PROGRESS'} and plan.decision_id:
+            source_decision = DecisionRecord.objects.filter(
+                decision_id=plan.decision_id, workspace_id=plan.workspace_id,
+            ).select_related('assessment_run').first()
+            if source_decision and not decision_is_csv_bound(source_decision):
+                return Response({
+                    'success': False,
+                    'error': {
+                        'code': 'DECISION_SOURCE_NOT_APPROVED',
+                        'message': 'Không thể xác nhận hoặc triển khai kế hoạch gắn với quyết định không thuộc CSV đã công bố.',
+                    },
+                }, status=status.HTTP_409_CONFLICT)
 
         if new_status == 'CONFIRMED' and plan.decision_id:
             decision = DecisionRecord.objects.filter(decision_id=plan.decision_id, workspace_id=plan.workspace_id).first()

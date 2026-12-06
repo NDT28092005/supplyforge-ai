@@ -17,6 +17,7 @@ from supplyforge.services.commercial_fact_snapshot import CommercialFactSnapshot
 from supplyforge.services.decision_evidence_freshness import DecisionEvidenceFreshnessService
 from supplyforge.services.decision_option_set import DecisionOptionSetService
 from supplyforge.services.decision_service import DecisionPersistenceService
+from supplyforge.services.decision_source_policy import CSV_DECISION_SOURCE_KEY
 
 from src.analytics.action_eligibility_engine import ActionEligibilityEngine
 from src.analytics.action_priority_engine import ActionPriorityScoringEngine
@@ -221,13 +222,19 @@ class AutoDecisionGeneratorService:
         workspace_id: int | None = None,
     ) -> List[Any]:
         """Regenerate only replaceable decisions for the workspace's latest assessment set."""
+        # Odoo evidence is deliberately observational until a separately
+        # approved action-governance policy exists.  Do not broaden this query
+        # by source type/key without that approval: the two risk contracts are
+        # not comparable for recommendation ranking.
         runs = SlowMovingAssessmentRun.objects.filter(
             status=SlowMovingAssessmentRun.STATUS_COMPLETED,
             is_current=True,
+            source_type=SlowMovingAssessmentRun.SOURCE_CSV,
+            source_key=CSV_DECISION_SOURCE_KEY,
         )
         if workspace_id is not None:
             runs = runs.filter(workspace_id=workspace_id)
-        current_runs = list(runs.order_by('source_key', '-completed_at'))
+        current_runs = list(runs.order_by('-completed_at'))
         if not current_runs:
             logger.info("No current completed operational assessment run exists for workspace %s.", workspace_id)
             return []
@@ -240,7 +247,7 @@ class AutoDecisionGeneratorService:
         )
         assessments = [
             assessment
-            for assessment in assessments_query.order_by("assessment_run__source_key", "-risk_score", "sku")
+            for assessment in assessments_query.order_by("-risk_score", "sku")
             if (assessment.evidence or {}).get('alert_lifecycle_status') in ACTIONABLE_ALERT_STATES
         ]
 

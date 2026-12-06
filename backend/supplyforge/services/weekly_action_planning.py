@@ -9,6 +9,11 @@ from django.db import transaction
 
 from supplyforge.models.decision import DecisionPortfolioRun, DecisionRecord, WeeklyActionItem, WeeklyActionRun
 from supplyforge.models.user import User, Workspace, WorkspaceMember
+from supplyforge.services.decision_source_policy import (
+    csv_bound_decisions,
+    snapshot_is_csv_only,
+    source_policy_payload,
+)
 
 
 class WeeklyActionInputError(ValueError):
@@ -100,6 +105,7 @@ class WeeklyActionPlanningService:
                 sections['blocked'].append(payload)
         return {
             'version': 'WEEKLY_ACTION_PLAN_V1',
+            'decision_source': source_policy_payload(),
             'run_id': str(run.id),
             'portfolio_run_id': str(run.portfolio_run_id) if run.portfolio_run_id else None,
             'week': {'start_date': run.week_start.isoformat(), 'end_date': run.week_end.isoformat()},
@@ -121,6 +127,10 @@ class WeeklyActionPlanningService:
         if not portfolio:
             raise WeeklyActionInputError('Cần lập danh mục hành động trước khi tạo kế hoạch tuần này.')
         snapshot = portfolio.result_snapshot_json if isinstance(portfolio.result_snapshot_json, dict) else {}
+        if not snapshot_is_csv_only(snapshot):
+            raise WeeklyActionInputError(
+                'Danh mục này chưa có xác nhận nguồn CSV-only. Hãy lập lại danh mục từ dữ liệu CSV đã công bố.'
+            )
         source_items = snapshot.get('items') if isinstance(snapshot.get('items'), list) else []
         if not source_items:
             raise WeeklyActionInputError('Danh mục hiện tại chưa có SKU để lập kế hoạch tuần.')
@@ -134,7 +144,9 @@ class WeeklyActionPlanningService:
         assignments = config.get('assignments') if isinstance(config.get('assignments'), dict) else {}
         due_dates = config.get('due_dates') if isinstance(config.get('due_dates'), dict) else {}
         member_cache: dict[str, User | None] = {}
-        decisions = DecisionRecord.objects.filter(workspace_id=workspace_id).in_bulk(
+        decisions = csv_bound_decisions(
+            DecisionRecord.objects.filter(workspace_id=workspace_id)
+        ).in_bulk(
             [str(item.get('decision_id') or '') for item in source_items], field_name='decision_id'
         )
         run = WeeklyActionRun.objects.create(
@@ -148,6 +160,7 @@ class WeeklyActionPlanningService:
                 'policy_checksum': snapshot.get('policy_checksum'),
                 'input_decision_ids': snapshot.get('input_decision_ids', []),
                 'constraints': snapshot.get('constraints', {}),
+                'decision_source': source_policy_payload(),
             },
             created_by=(actor or 'merchant')[:128],
         )
@@ -189,5 +202,12 @@ class WeeklyActionPlanningService:
 
     @classmethod
     def latest(cls, *, workspace_id: int) -> dict[str, Any] | None:
-        run = WeeklyActionRun.objects.filter(workspace_id=workspace_id).first()
-        return cls._serialise(run) if run else None
+        for run in WeeklyActionRun.objects.select_related('portfolio_run').filter(workspace_id=workspace_id):
+            portfolio_snapshot = (
+                run.portfolio_run.result_snapshot_json
+                if run.portfolio_run and isinstance(run.portfolio_run.result_snapshot_json, dict)
+                else {}
+            )
+            if snapshot_is_csv_only(portfolio_snapshot):
+                return cls._serialise(run)
+        return None

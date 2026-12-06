@@ -2,7 +2,10 @@ groups:
   - name: supplyforge-database-alerts
     rules:
       - alert: SupplyForgeMySQLDown
-        expr: up{job="mysql"} == 0
+        # mysql_up exists only when the opt-in mysqld-exporter is enabled;
+        # this avoids a permanent P1 alert on installations without its DSN.
+        # blackbox-tcp monitors port 3306 in every default installation.
+        expr: mysql_up == 0
         for: 2m
         labels:
           severity: P1

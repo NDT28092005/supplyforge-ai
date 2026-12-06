@@ -13,6 +13,7 @@ from supplyforge.models import (
     SupplierSkuTerm, Workspace,
 )
 from supplyforge.services.temporal_feature_service import FeatureContractIncomplete, TemporalFeatureService
+from supplyforge.services.decision_source_policy import csv_bound_decisions
 
 
 class ProcurementPlanningService:
@@ -178,21 +179,25 @@ class ProcurementPlanningService:
         term_skus = SupplierSkuTerm.objects.filter(
             supplier__workspace_id=workspace_id, supplier__is_active=True,
         ).values_list('canonical_sku', flat=True)
-        stop_skus = DecisionRecord.objects.filter(
-            workspace_id=workspace_id,
-            action_type='STOP_REPLENISHMENT',
-            status__in=['GENERATED', 'RECOMMENDED', 'NEEDS_REVIEW', 'REVIEWED', 'ACCEPTED'],
-            assessment_run__status='COMPLETED', assessment_run__is_current=True,
+        stop_skus = csv_bound_decisions(
+            DecisionRecord.objects.filter(
+                workspace_id=workspace_id,
+                action_type='STOP_REPLENISHMENT',
+                status__in=['GENERATED', 'RECOMMENDED', 'NEEDS_REVIEW', 'REVIEWED', 'ACCEPTED'],
+                assessment_run__status='COMPLETED', assessment_run__is_current=True,
+            )
         ).values_list('sku', flat=True)
         return sorted({str(sku).strip() for sku in [*inventory_skus, *term_skus, *stop_skus] if str(sku).strip()})
 
     @staticmethod
     def _current_stop_buy_decisions(workspace_id: int) -> dict[str, list[DecisionRecord]]:
-        rows = DecisionRecord.objects.filter(
-            workspace_id=workspace_id,
-            action_type='STOP_REPLENISHMENT',
-            status__in=['GENERATED', 'RECOMMENDED', 'NEEDS_REVIEW', 'REVIEWED', 'ACCEPTED'],
-            assessment_run__status='COMPLETED', assessment_run__is_current=True,
+        rows = csv_bound_decisions(
+            DecisionRecord.objects.filter(
+                workspace_id=workspace_id,
+                action_type='STOP_REPLENISHMENT',
+                status__in=['GENERATED', 'RECOMMENDED', 'NEEDS_REVIEW', 'REVIEWED', 'ACCEPTED'],
+                assessment_run__status='COMPLETED', assessment_run__is_current=True,
+            )
         ).select_related('assessment_run').order_by('sku', 'decision_id')
         result: dict[str, list[DecisionRecord]] = {}
         for row in rows:

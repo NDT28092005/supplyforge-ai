@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../api.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
+import { buildSafeCsv, downloadCsv } from '../core/utils/safe-csv';
 import { forkJoin } from 'rxjs';
 
 export interface CapitalSkuItem {
@@ -465,24 +466,17 @@ export class CapitalExposureDashboardComponent implements OnInit, OnDestroy {
     const headers = ['Mã sản phẩm', 'Tên sản phẩm', 'Danh mục', 'Phân nhóm rủi ro', 'Số ngày đọng vốn', 'Tổng vốn tồn đọng (VND)', 'Chi phí cơ hội ước tính (VND)', 'Phân loại thời gian tồn kho'];
     const rows = this.filteredSkuItems.map(item => [
       item.sku,
-      `"${item.name.replace(/"/g, '""')}"`,
-      `"${(item.category || 'Thiết bị & Phụ kiện').replace(/"/g, '""')}"`,
+      item.name,
+      item.category || 'Thiết bị & Phụ kiện',
       item.riskClass === 'CRITICAL' ? 'Rủi ro rất cao' : (item.riskClass === 'HIGH_RISK' ? 'Rủi ro cao' : (item.riskClass === 'MEDIUM_RISK' ? 'Cần theo dõi' : 'Rủi ro thấp')),
       item.dslsDays,
       item.capitalExposureVal || 0,
       item.opportunityCostVal ?? '',
-      `"${item.agingBucket}"`
+      item.agingBucket
     ]);
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
     const fileName = `bao_cao_von_dong_nguy_co_${new Date().toISOString().split('T')[0]}.${format === 'excel' ? 'csv' : 'csv'}`;
-    link.href = URL.createObjectURL(blob);
-    link.setAttribute('download', fileName);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(buildSafeCsv(headers, rows), fileName);
   }
 
   setFilter(filter: string): void {

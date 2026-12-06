@@ -70,6 +70,7 @@ class RiskModelInferenceEngine:
     def __init__(self, session_id: Optional[str] = None):
         self.session_id = session_id or 'default_session'
         self.model = None
+        self.model_feature_names = list(self.REQUIRED_FEATURES)
 
     def load_or_init_model(self, model_path: Optional[str] = None) -> Any:
         """Load frozen XGBoost model artifact or initialize fallback Classifier."""
@@ -78,7 +79,18 @@ class RiskModelInferenceEngine:
         if os.path.exists(m_path):
             try:
                 with open(m_path, 'rb') as f:
-                    self.model = pickle.load(f)
+                    loaded_artifact = pickle.load(f)
+                # Production artifacts are metadata envelopes.  Prediction
+                # must receive the estimator, never the envelope itself.
+                if isinstance(loaded_artifact, dict) and 'model' in loaded_artifact:
+                    self.model = loaded_artifact['model']
+                    feature_columns = loaded_artifact.get('feature_cols')
+                    if isinstance(feature_columns, list) and all(
+                        isinstance(name, str) and name for name in feature_columns
+                    ):
+                        self.model_feature_names = list(feature_columns)
+                else:
+                    self.model = loaded_artifact
                 return self.model
             except Exception as e:
                 print(f"[WARNING] Could not load model from {m_path}: {e}. Falling back to initialized model.")
@@ -128,7 +140,7 @@ class RiskModelInferenceEngine:
                 f"FEATURE_SCHEMA_INVALID: Missing required features in input: {missing_features}."
             )
 
-        return self.REQUIRED_FEATURES
+        return self.model_feature_names
 
     def run_risk_model_inference(
         self,
@@ -148,14 +160,18 @@ class RiskModelInferenceEngine:
 
         df = feature_snapshot_df.copy()
 
-        # 1. Validate Schema & Guardrails
-        validated_features = self.validate_schema_and_guardrails(df)
-
-        # 2. Load Model
+        # 1. Load the model before selecting the feature order.  Frozen
+        # artifacts carry the authoritative FV-2.0 column sequence.
         model = self.load_or_init_model(model_path)
 
+        # 2. Validate Schema & Guardrails
+        validated_features = self.validate_schema_and_guardrails(df)
+
         # 3. Construct Feature Matrix X
-        X = df[validated_features].copy()
+        # Older callers may only provide the base feature contract.  Features
+        # introduced in the frozen schema are supplied as explicit zeroes;
+        # current Gold snapshots supply all values directly.
+        X = df.reindex(columns=validated_features, fill_value=0.0).copy()
         X = X.fillna(0.0)
 
         # 4. Run Model Inference (predict & predict_proba)

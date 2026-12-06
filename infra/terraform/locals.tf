@@ -56,6 +56,7 @@ locals {
   allowed_hosts = distinct(concat(
     ["localhost", "127.0.0.1"],
     var.additional_allowed_hosts,
+    var.enable_evaluation_harness ? [local.evaluation_api_hostname] : [],
     var.enable_public_api ? [aws_lb.public[0].dns_name] : [],
   ))
 

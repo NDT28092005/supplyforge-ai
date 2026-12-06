@@ -1,0 +1,13 @@
+# Check dependency reachability independently of their Prometheus exporters.
+- targets:
+    - 'mysql:3306'
+  labels:
+    component: 'database'
+    service: 'mysql'
+    monitoring_required: 'true'
+- targets:
+    - 'redis:6379'
+  labels:
+    component: 'cache'
+    service: 'redis'
+    monitoring_required: 'true'

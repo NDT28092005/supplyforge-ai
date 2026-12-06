@@ -207,6 +207,12 @@ variable "enable_autoscaling" {
   default     = false
 }
 
+variable "enable_evaluation_harness" {
+  description = "Create the private, time-bounded Prometheus and k6 evaluation harness. Keep false outside an approved staging test window."
+  type        = bool
+  default     = false
+}
+
 variable "api_max_count" {
   description = "Maximum API tasks when autoscaling is enabled."
   type        = number

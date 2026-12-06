@@ -19,6 +19,7 @@ from supplyforge.models import (
     SlowMovingAlertAttentionEvent, SlowMovingFeedbackRemediation,
 )
 from supplyforge.metrics import record_risk_assessment, update_high_risk_sku_gauge
+from supplyforge.services.risk_score_contract import build_risk_score_contract
 from src.analytics.risk_assessment_assembler import RiskAssessmentAssembler
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,10 @@ def _source_payload(run):
             'type': 'CSV',
             'status': 'NO_COMPLETED_RUN',
             'message': 'Chưa có lần phân tích CSV hoàn tất cho bộ dữ liệu đang dùng.',
+            'score_contract': build_risk_score_contract(
+                source_type='CSV',
+                engine_version=None,
+            ),
         }
     payload = {
         'type': run.source_type,
@@ -52,6 +57,12 @@ def _source_payload(run):
         'freshness': run.source_freshness,
         'policy_version': run.policy_version,
         'summary': run.summary,
+        'score_contract': build_risk_score_contract(
+            source_type=run.source_type,
+            engine_version=run.policy_version,
+            analysis_as_of=run.analysis_as_of.isoformat(),
+            source_scope_fingerprint=run.source_scope_fingerprint or None,
+        ),
     }
     try:
         from supplyforge.services.slow_moving_quality_monitoring import SlowMovingQualityMonitoringService
@@ -472,6 +483,10 @@ def list_risk_assessments(request):
                 ),
                 'probability': record.risk_probability,
                 'has_calibrated_probability': record.risk_probability is not None,
+                'score_semantics': evidence.get(
+                    'score_semantics',
+                    'CALIBRATED_PROBABILITY' if record.risk_probability is not None else 'RULE_PRIORITY_NOT_PROBABILITY',
+                ),
             },
             'primary_signals': record.primary_signals,
             'supporting_signals': record.supporting_signals,

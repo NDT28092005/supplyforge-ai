@@ -1,19 +1,19 @@
-/* Global SupplyForge AI Styles - UI Pro Max Design System */
+/* SupplyForge merchant workbench — light, data-first visual system. */
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&family=IBM+Plex+Mono:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&display=swap');
 
 :root {
-  /* Operational palette: a quiet control-room surface around live inventory data. */
-  --background: #F4F7FB;
+  /* Daylight warehouse desk: quiet surfaces, colour only for decisions. */
+  --background: #F5F7FA;
   --surface: #FFFFFF;
-  --surface-hover: #F1F5F9;
-  --primary: #102033;
-  --secondary: #475569;
-  --accent: #1D5FD1;
-  --accent-hover: #164B9D;
-  --border-base: #DCE4EE;
-  --border-subtle: #F1F5F9;
-  --signal-cyan: #12A9C4;
-  --signal-ink: #0A1628;
+  --surface-hover: #F0F4F8;
+  --primary: #162438;
+  --secondary: #526274;
+  --accent: #1768D2;
+  --accent-hover: #0F55B6;
+  --border-base: #D9E1EA;
+  --border-subtle: #EAF0F5;
+  --signal-cyan: #168E9A;
+  --signal-ink: #102033;
   
   /* Risk Severity Color System (Strict Requirement) */
   --risk-severe: #EF4444;
@@ -46,9 +46,7 @@
 
 body {
   font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
-  background:
-    radial-gradient(circle at 88% -12%, rgba(29, 95, 209, 0.09), transparent 29rem),
-    linear-gradient(180deg, #f9fbfd 0%, var(--background) 60%, #edf3f8 100%);
+  background: var(--background);
   color: var(--primary);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
@@ -95,7 +93,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 
 /* Shared visual language for the inventory operations workspace. */
 .operations-page {
-  max-width: 100%;
+  max-width: 90rem;
+  margin-inline: auto;
 }
 
 .operations-page :is(h1, h2, h3, h4, p, span) {
@@ -103,20 +102,21 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 
 .operations-page .operations-hero {
+  background: var(--surface);
   position: relative;
   overflow: hidden;
-  border-color: #d8e2ee;
-  box-shadow: 0 16px 36px -32px rgba(15, 35, 63, 0.55);
+  border-color: var(--border-base);
+  box-shadow: 0 1px 2px rgba(20, 39, 61, 0.04);
 }
 
 .operations-page .operations-hero::after {
-  background: linear-gradient(90deg, #1d5fd1, #12a9c4 52%, transparent 74%);
+  background: var(--accent);
   content: '';
-  height: 3px;
-  left: 1.5rem;
+  height: 2px;
+  left: 0;
   position: absolute;
   top: 0;
-  width: min(15rem, 42%);
+  width: 5rem;
 }
 
 .operations-page .operations-hero > * {
@@ -126,12 +126,12 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 
 .operations-page .bg-white.border {
-  border-color: #dce4ee;
-  box-shadow: 0 12px 28px -28px rgba(15, 35, 63, 0.6);
+  border-color: var(--border-base);
+  box-shadow: 0 1px 2px rgba(20, 39, 61, 0.04);
 }
 
 .operations-page .bg-white.border:hover {
-  border-color: #cbd8e7;
+  border-color: #C6D3E0;
 }
 
 .operations-page .font-mono {
@@ -139,7 +139,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 
 .operations-page table thead tr {
-  background: #f1f5f9 !important;
+  background: #F7F9FB !important;
 }
 
 .operations-page table tbody tr {
@@ -147,7 +147,26 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 
 .operations-page table tbody tr:hover {
-  background: #f5f9fd !important;
+  background: #F5F8FC !important;
+}
+
+.operations-page :is(h1, h2, h3) {
+  font-weight: 600;
+}
+
+.operations-page :is(.font-bold, .font-black) {
+  font-weight: 600;
+}
+
+.operations-page :is(button, a, input, select, textarea) {
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.operations-page :is(button, a):focus-visible,
+.operations-page :is(input, select, textarea):focus-visible {
+  outline: 3px solid rgba(23, 104, 210, 0.2);
+  outline-offset: 2px;
 }
 
 /* Dim the full application, while centring SKU details in the work area. */
@@ -185,7 +204,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 
 .upload-hero {
-  background: linear-gradient(135deg, #ffffff 0%, #f7fbff 100%);
+  background: #FFFFFF;
 }
 
 /* Global High Contrast Text Selection */

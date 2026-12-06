@@ -79,24 +79,22 @@ class TestSimulationEngineSIM001SIM002(TestCase):
         self.assertIn("remaining_exposure", sim)
 
         # Math check:
-        # baseline daily velocity = 1.0 unit/day
-        # policy elasticity for 15% discount = 1.18
-        # expected daily sales = 1.18
-        # expected units sold for 14 days = 1.18 * 14 = 16.52 units
-        self.assertEqual(sim["expected_units_sold"], 16.52)
+        # Baseline daily velocity = 1.0 unit/day.  The engine must not invent
+        # an uplift from discount rate without a merchant-approved response
+        # assumption, so the 14-day quantity remains 14 units.
+        self.assertEqual(sim["expected_units_sold"], 14.0)
+        self.assertEqual(sim["demand_response_status"], "BASELINE_OBSERVED_VELOCITY")
 
-        # simulated price = 100k * 0.85 = 85,000 VNĐ
-        # expected revenue = 85,000 * 16.52 = 1,404,200 VNĐ
-        self.assertEqual(sim["expected_revenue"], 1404200.0)
+        # Simulated price = 100k * 0.85 = 85,000 VNĐ; gross sales = 85k * 14.
+        self.assertEqual(sim["expected_revenue"], 1190000.0)
 
-        # estimated recovery = min(1,404,200, 7,000,000) = 1,404,200 VNĐ
-        self.assertEqual(sim["estimated_recovery"], 1404200.0)
+        # estimated_recovery is a compatibility alias for inventory cost
+        # expected to rotate, not revenue or realised cash.
+        self.assertEqual(sim["estimated_recovery"], 980000.0)
 
-        # discount cost = (100k - 85k) * 16.52 = 15,000 * 16.52 = 247,800 VNĐ
-        self.assertEqual(sim["discount_cost"], 247800.0)
+        self.assertEqual(sim["discount_cost"], 210000.0)
 
-        # remaining exposure = 7,000,000 - 1,404,200 = 5,595,800 VNĐ
-        self.assertEqual(sim["remaining_exposure"], 5595800.0)
+        self.assertEqual(sim["remaining_exposure"], 6020000.0)
 
     def test_sim_002_scenario_comparison(self):
         """SIM-002: Verifies side-by-side comparison across 10%, 15%, 20% discount scenarios."""
@@ -119,6 +117,14 @@ class TestSimulationEngineSIM001SIM002(TestCase):
         self.assertEqual(len(metrics["remaining_capital"]), 3)
         self.assertEqual(len(metrics["margin_impact"]), 3)
 
-        # Expected sales should increase with higher discount rate
-        self.assertLess(metrics["expected_sales"][0], metrics["expected_sales"][1])
-        self.assertLess(metrics["expected_sales"][1], metrics["expected_sales"][2])
+        # Every scenario keeps the observed velocity until a versioned,
+        # approved demand-response assumption is supplied.
+        self.assertEqual(metrics["expected_sales"], [14.0, 14.0, 14.0])
+        self.assertGreater(
+            cmp_result["scenarios"][0]["expected_revenue"],
+            cmp_result["scenarios"][1]["expected_revenue"],
+        )
+        self.assertGreater(
+            cmp_result["scenarios"][1]["expected_revenue"],
+            cmp_result["scenarios"][2]["expected_revenue"],
+        )

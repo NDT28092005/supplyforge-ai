@@ -173,7 +173,12 @@ class StreamingCSVProfiler:
         encoding = validation_res.encoding
 
         # Detect the best date / SKU columns from the header
-        headers = validation_res.headers if validation_res.headers else StreamingCSVProfiler._read_headers(storage_path, encoding)
+        delimiter = validation_res.delimiter
+        headers = (
+            validation_res.headers
+            if validation_res.headers
+            else StreamingCSVProfiler._read_headers(storage_path, encoding, delimiter)
+        )
         result.headers = headers
         result.total_columns = len(headers)
 
@@ -203,8 +208,8 @@ class StreamingCSVProfiler:
                 date_min = parsed if date_min is None or parsed < date_min else date_min
                 date_max = parsed if date_max is None or parsed > date_max else date_max
 
-        with open(storage_path, 'r', encoding=encoding, errors='replace') as f:
-            reader = csv.reader(f)
+        with open(storage_path, 'r', encoding=encoding, errors='replace', newline='') as f:
+            reader = csv.reader(f, delimiter=delimiter)
             _header_row = next(reader, None)  # skip header
 
             for row in reader:
@@ -289,13 +294,13 @@ class StreamingCSVProfiler:
         # find the text column with the highest unique ratio
         if sku_col_idx is None and row_count > 0:
             best_col, best_name = StreamingCSVProfiler._heuristic_sku_column(
-                storage_path, encoding, headers, row_count
+                storage_path, encoding, delimiter, headers, row_count
             )
             if best_col is not None:
                 result.sku_column_detected = best_name
                 # Re-scan for unique count on that column
                 result.unique_sku_count = StreamingCSVProfiler._count_unique_column(
-                    storage_path, encoding, best_col
+                    storage_path, encoding, delimiter, best_col
                 )
 
         return result
@@ -317,9 +322,9 @@ class StreamingCSVProfiler:
     # ── Helper: read headers ──────────────────────────────────────────
 
     @staticmethod
-    def _read_headers(path: str, encoding: str) -> List[str]:
-        with open(path, 'r', encoding=encoding, errors='replace') as f:
-            reader = csv.reader(f)
+    def _read_headers(path: str, encoding: str, delimiter: str = ',') -> List[str]:
+        with open(path, 'r', encoding=encoding, errors='replace', newline='') as f:
+            reader = csv.reader(f, delimiter=delimiter)
             header_row = next(reader, None)
         return [h.strip() for h in (header_row or [])]
 
@@ -440,7 +445,7 @@ class StreamingCSVProfiler:
 
     @staticmethod
     def _heuristic_sku_column(
-        path: str, encoding: str, headers: List[str], total_rows: int
+        path: str, encoding: str, delimiter: str, headers: List[str], total_rows: int
     ) -> Tuple[Optional[int], Optional[str]]:
         """Find the string column with the highest unique-value ratio as SKU candidate."""
         if total_rows == 0:
@@ -449,8 +454,8 @@ class StreamingCSVProfiler:
         uniques: Dict[int, set] = {i: set() for i in range(len(headers))}
         sample_limit = min(total_rows, 2000)
 
-        with open(path, 'r', encoding=encoding, errors='replace') as f:
-            reader = csv.reader(f)
+        with open(path, 'r', encoding=encoding, errors='replace', newline='') as f:
+            reader = csv.reader(f, delimiter=delimiter)
             next(reader, None)  # skip header
             for count, row in enumerate(reader, 1):
                 if count > sample_limit:
@@ -476,12 +481,12 @@ class StreamingCSVProfiler:
         return None, None
 
     @staticmethod
-    def _count_unique_column(path: str, encoding: str, col_idx: int) -> int:
+    def _count_unique_column(path: str, encoding: str, delimiter: str, col_idx: int) -> int:
         """Estimate unique values in a specific column with bounded memory."""
         sketch = bytearray(StreamingCSVProfiler.UNIQUE_COUNT_SKETCH_BITS // 8)
         buckets_used = 0
-        with open(path, 'r', encoding=encoding, errors='replace') as f:
-            reader = csv.reader(f)
+        with open(path, 'r', encoding=encoding, errors='replace', newline='') as f:
+            reader = csv.reader(f, delimiter=delimiter)
             next(reader, None)
             for row in reader:
                 if col_idx < len(row):

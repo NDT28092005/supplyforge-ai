@@ -55,3 +55,27 @@ class DecisionDataStatusTests(TestCase):
         request.workspace_id = self.workspace.id
         allowed = DecisionDataStatusView.as_view()(request)
         self.assertEqual(allowed.status_code, 200)
+
+    def test_report_excludes_odoo_decisions_from_action_counts(self):
+        DecisionRecord.objects.create(
+            decision_id='DATA-CSV', workspace_id=self.workspace.id, sku='SKU-CSV',
+            assessment_run=self.run, status='RECOMMENDED', evidence_state='READY',
+        )
+        odoo_run = SlowMovingAssessmentRun.objects.create(
+            workspace=self.workspace, source_type='ODOO', source_key='ODOO:pending-approval',
+            analysis_as_of=timezone.now(), source_scope={},
+            source_scope_fingerprint='odoo-scope', source_snapshot_fingerprint='odoo-snapshot',
+            policy_version='test', policy_checksum='test', status='COMPLETED',
+            is_current=True, completed_at=timezone.now(),
+        )
+        DecisionRecord.objects.create(
+            decision_id='DATA-ODOO', workspace_id=self.workspace.id, sku='SKU-ODOO',
+            assessment_run=odoo_run, source_key=odoo_run.source_key,
+            status='RECOMMENDED', evidence_state='READY',
+        )
+
+        report = DecisionTrustReportService.build(workspace_id=self.workspace.id)
+
+        self.assertEqual(report['counts']['current_decisions'], 1)
+        self.assertEqual(report['decision_source']['active_source_key'], 'CSV')
+        self.assertFalse(report['decision_source']['odoo_decisions_enabled'])

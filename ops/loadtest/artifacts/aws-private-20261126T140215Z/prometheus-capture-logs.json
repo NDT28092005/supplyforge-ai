@@ -1,0 +1,21 @@
+{
+    "events": [
+        {
+            "timestamp": 1795703848520,
+            "message": "capture_window_start=1795703248 capture_window_end=1795703848",
+            "ingestionTime": 1795703853359
+        },
+        {
+            "timestamp": 1795703848521,
+            "message": "=== target_up ===",
+            "ingestionTime": 1795703853359
+        },
+        {
+            "timestamp": 1795703978181,
+            "message": "curl: (28) Failed to connect to prometheus.sf-evaluation.internal port 9090 after 129647 ms: Couldn't connect to server",
+            "ingestionTime": 1795703978329
+        }
+    ],
+    "nextForwardToken": "f/40045536869402274613179462023686604632154144305480335360/s",
+    "nextBackwardToken": "b/40045533977865351426500334717944717665954784223317852160/s"
+}

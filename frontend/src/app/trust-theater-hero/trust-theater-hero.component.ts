@@ -49,21 +49,21 @@ export class TrustTheaterHeroComponent implements AfterViewInit, OnDestroy {
     {
       eyebrow: 'Giai đoạn 01 / Dữ liệu đầu vào',
       title: 'Chuẩn hóa dữ liệu bán hàng từ nguồn hiện có.',
-      body: 'Bắt đầu từ tệp CSV của sàn bán hàng hoặc hệ thống đang sử dụng. Hệ thống kiểm tra cấu trúc, thời điểm bán và bản ghi trùng trước khi phân tích.',
+      body: 'Kiểm tra cấu trúc, ngày bán và bản ghi trùng trước khi phân tích.',
       metricLabel: 'Nguồn dữ liệu',
       metric: 'Tệp CSV vận hành'
     },
     {
       eyebrow: 'Giai đoạn 02 / Phân tích thời gian',
       title: 'Đánh giá tín hiệu bán hàng trong đúng bối cảnh.',
-      body: 'SupplyForge phân tích tốc độ bán, giá trị vốn và mức độ gián đoạn theo nhiều cửa sổ thời gian để phân biệt biến động ngắn hạn với xu hướng cần theo dõi.',
+      body: 'So sánh tốc độ bán trên các cửa sổ để nhận diện xu hướng.',
       metricLabel: 'Cửa sổ quan sát',
       metric: '7 / 30 / 90 ngày'
     },
     {
       eyebrow: 'Giai đoạn 03 / Hỗ trợ quyết định',
       title: 'Ưu tiên danh mục cần được xem xét.',
-      body: 'Thay vì một điểm rủi ro đơn lẻ, đội ngũ nhận được danh sách ưu tiên, các tín hiệu liên quan và phương án để xem xét, phê duyệt và triển khai.',
+      body: 'Tạo danh sách SKU cùng lý do để đội ngũ chọn bước tiếp theo.',
       metricLabel: 'Đầu ra phân tích',
       metric: 'SKU → vốn → phương án'
     }
@@ -141,38 +141,55 @@ export class TrustTheaterHeroComponent implements AfterViewInit, OnDestroy {
 
     const routeLength = route.getTotalLength();
     gsap.set(route, { strokeDasharray: routeLength, strokeDashoffset: routeLength });
-    gsap.set(nodes, { autoAlpha: 0.48, scale: 0.72, transformOrigin: '50% 50%' });
+    gsap.set(nodes, { autoAlpha: 0.48 });
+    // Node 01 is the start of the SVG path. The other two nodes are revealed
+    // at their real distance along the path (50.08% and 100%), not at equal
+    // timeline intervals.
+    gsap.set(nodes[0], { autoAlpha: 1 });
 
     const setStage = (stageIndex: number): void => {
-      const completeRatio = (stageIndex + 1) / steps.length;
-
-      gsap.to(route, {
-        strokeDashoffset: routeLength * (1 - completeRatio),
-        duration: 0.32,
-        ease: 'power2.out',
-        overwrite: 'auto'
-      });
-      gsap.to(nodes, {
-        autoAlpha: (index: number) => index <= stageIndex ? 1 : 0.48,
-        scale: (index: number) => index <= stageIndex ? 1 : 0.72,
-        duration: 0.28,
-        ease: 'power2.out',
-        overwrite: 'auto'
-      });
-
       steps.forEach((step, index) => step.classList.toggle('is-current', index === stageIndex));
       if (stageLabel) stageLabel.textContent = `0${stageIndex + 1} / 0${steps.length}`;
+
+      gsap.to(nodes, {
+        autoAlpha: (index: number) => index <= stageIndex ? 1 : 0.48,
+        duration: 0.18,
+        ease: 'power2.out',
+        overwrite: 'auto'
+      });
     };
 
+    setStage(0);
+
+    const setRouteProgress = (progress: number): void => {
+      gsap.set(route, { strokeDashoffset: routeLength * (1 - progress) });
+    };
+
+    // The visual is intentionally driven by each narrative step, not by the
+    // height of the full section. This keeps the route, the active circle and
+    // the copy on the right in the same scroll phase.
+    const routeStops = [0, 0.5008, 1];
+
     steps.forEach((step, index) => {
+      const startProgress = routeStops[index];
+      const endProgress = routeStops[Math.min(index + 1, routeStops.length - 1)];
       ScrollTrigger.create({
         trigger: step,
         start: 'top 62%',
         end: 'bottom 38%',
-        onEnter: () => setStage(index),
-        onEnterBack: () => setStage(index),
+        onEnter: () => {
+          setStage(index);
+          setRouteProgress(startProgress);
+        },
+        onEnterBack: () => {
+          setStage(index);
+          setRouteProgress(startProgress);
+        },
+        onUpdate: (trigger) => setRouteProgress(startProgress + (endProgress - startProgress) * trigger.progress),
       });
     });
+
+    requestAnimationFrame(() => ScrollTrigger.refresh());
   }
 
   scrollToJourney(): void {

@@ -820,8 +820,18 @@ export class ApiService {
     return this.http.get(`${this.apiUrl}/api/v1/decisions/${decisionId}/explanation/`);
   }
 
-  persistDecision(recommendation: any, explanation: any = null, datasetVersion: string = 'v1.0'): Observable<any> {
-    return this.http.post(`${this.apiUrl}/api/v1/decisions/`, { recommendation, explanation, dataset_version: datasetVersion });
+  persistDecision(
+    recommendation: any,
+    assessmentRunId: string,
+    explanation: any = null,
+    datasetVersion: string = 'v1.0',
+  ): Observable<any> {
+    return this.http.post(`${this.apiUrl}/api/v1/decisions/`, {
+      recommendation,
+      explanation,
+      dataset_version: datasetVersion,
+      assessment_run_id: assessmentRunId,
+    });
   }
 
   simulateDecision(payload: any): Observable<any> {

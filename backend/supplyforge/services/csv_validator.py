@@ -76,7 +76,9 @@ class CSVValidationResult:
 class CSVFormatValidator:
     """Validator enforcing IR-001 CSV File Format Validation requirements."""
 
-    SUPPORTED_ENCODINGS = ["utf-8", "utf-8-sig", "ascii", "iso-8859-1", "cp1252", "latin-1"]
+    # Check UTF-8 with BOM before plain UTF-8.  A BOM is transport metadata,
+    # not part of the first business header.
+    SUPPORTED_ENCODINGS = ["utf-8-sig", "utf-8", "ascii", "iso-8859-1", "cp1252", "latin-1"]
     
     # Core domain columns required for SupplyForge AI ingestion
     DEFAULT_REQUIRED_KEYWORD_GROUPS = [
@@ -158,7 +160,7 @@ class CSVFormatValidator:
         text_stream.seek(0)
         reader = None
         try:
-            reader = csv.reader(text_stream, delimiter=delimiter)
+            reader = csv.reader(text_stream, delimiter=delimiter, strict=True)
             first_row = next(reader, None)
         except Exception as e:
             result.add_error(f"Không thể parse header CSV với delimiter '{delimiter}': {str(e)}")
@@ -223,7 +225,6 @@ class CSVFormatValidator:
             result.add_warning(f"Có extra columns trong header: {', '.join(extra_cols[:5])}.")
 
         # 6. Row-by-row parsing and malformed row detection
-        line_num = 1  # Header was line 1
         valid_rows = 0
         total_data_rows = 0
 
@@ -232,8 +233,11 @@ class CSVFormatValidator:
                 row = next(reader, None)
                 if row is None:
                     break
-                line_num += 1
                 total_data_rows += 1
+                # csv.reader.line_num is the physical source line where this
+                # logical RFC4180 record ends.  It remains meaningful when a
+                # quoted field contains a newline.
+                line_num = reader.line_num
 
                 # Check empty row
                 if len(row) == 0 or all(not str(cell).strip() for cell in row):
@@ -252,18 +256,16 @@ class CSVFormatValidator:
                 valid_rows += 1
 
             except csv.Error as e:
-                line_num += 1
                 total_data_rows += 1
                 result.add_corrupted_row(
-                    line_number=line_num,
+                    line_number=reader.line_num or total_data_rows + 1,
                     raw_content="<malformed quotation/csv row>",
                     reason=f"Lỗi quotation / cú pháp CSV: {str(e)}"
                 )
             except Exception as e:
-                line_num += 1
                 total_data_rows += 1
                 result.add_corrupted_row(
-                    line_number=line_num,
+                    line_number=reader.line_num or total_data_rows + 1,
                     raw_content="<corrupted row>",
                     reason=f"Dòng dữ liệu bị hỏng: {str(e)}"
                 )
@@ -312,12 +314,12 @@ class CSVFormatValidator:
         """Open a seekable text stream without decoding the full source eagerly."""
         try:
             if is_file_path:
-                return open(file_path_or_obj, 'r', encoding=encoding, errors='replace'), True, False
+                return open(file_path_or_obj, 'r', encoding=encoding, errors='replace', newline=''), True, False
             if hasattr(file_path_or_obj, 'seek'):
                 file_path_or_obj.seek(0)
             if isinstance(file_path_or_obj, io.TextIOBase):
                 return file_path_or_obj, False, False
-            return io.TextIOWrapper(file_path_or_obj, encoding=encoding, errors='replace'), False, True
+            return io.TextIOWrapper(file_path_or_obj, encoding=encoding, errors='replace', newline=''), False, True
         except Exception:
             return None
 

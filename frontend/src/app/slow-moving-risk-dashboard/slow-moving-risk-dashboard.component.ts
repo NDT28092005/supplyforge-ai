@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../api.service';
 import { DashboardStateService } from '../core/state/dashboard-state.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
+import { buildSafeCsv, downloadCsv } from '../core/utils/safe-csv';
 import { catchError, forkJoin, of } from 'rxjs';
 
 export interface ShapFactorItem {
@@ -263,7 +264,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
     if (state === 'QUEUE_ONLY') return 'Đủ mẫu để theo dõi, chưa bật nhắc việc';
     if (state === 'ROLLBACK_REQUIRED') return 'Đang tắt nhắc việc để kiểm tra dữ liệu';
     if (state === 'QUALITY_UNAVAILABLE') return 'Chưa tải được trạng thái kiểm chứng';
-    return 'Đang theo dõi, chưa đủ mẫu kiểm chứng';
+    return 'Đang thu thập kết quả sau cảnh báo';
   }
 
   get qualityStateDetail(): string {
@@ -271,7 +272,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
     const matured = Number(metrics.matured_eligible_skus || 0);
     const alerts = Number(metrics.opened_high_risk_alert_count || 0);
     if (matured === 0 && alerts === 0) {
-      return 'Mức độ phù hợp với nhu cầu bán sau 60 ngày chỉ được công bố khi đã có đủ dữ liệu theo dõi; điểm ưu tiên hiện tại không phải xác suất.';
+      return 'Hệ thống đang theo dõi nhu cầu bán ròng trong 60 ngày sau thời điểm cảnh báo; điểm ưu tiên hiện tại không phải xác suất.';
     }
     return `Đã có ${matured} SKU và ${alerts} cảnh báo cần xử lý được theo dõi theo nhu cầu bán 60 ngày. Điểm ưu tiên không phải xác suất.`;
   }
@@ -524,25 +525,18 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
     const headers = ['Mã sản phẩm', 'Tên sản phẩm', 'Danh mục', 'Mức rủi ro', 'Điểm ưu tiên (0-100)', 'Số ngày chưa có đơn', 'Giá trị vốn tồn kho (VND)', 'Tín hiệu tiêu thụ', 'Đánh giá'];
     const rows = this.filteredItems.map(item => [
       item.sku,
-      `"${item.name.replace(/"/g, '""')}"`,
-      `"${(item.category || 'Thiết bị & Phụ kiện').replace(/"/g, '""')}"`,
+      item.name,
+      item.category || 'Thiết bị & Phụ kiện',
       item.riskClass === 'CRITICAL' ? 'Rủi ro rất cao' : (item.riskClass === 'HIGH_RISK' ? 'Rủi ro cao' : (item.riskClass === 'MEDIUM_RISK' ? 'Cần theo dõi' : 'Rủi ro thấp')),
       item.priorityDisplay,
       item.dslsDays,
       item.capitalExposureVal ?? 'Chưa đủ dữ liệu',
       this.getPatternLabel(item.demandPattern),
-      `"${item.conclusion.replace(/"/g, '""')}"`
+      item.conclusion
     ]);
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
     const fileName = `bao_cao_rui_ro_ton_kho_${new Date().toISOString().split('T')[0]}.${format === 'excel' ? 'csv' : 'csv'}`;
-    link.href = URL.createObjectURL(blob);
-    link.setAttribute('download', fileName);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(buildSafeCsv(headers, rows), fileName);
   }
 
   get totalCount(): number {

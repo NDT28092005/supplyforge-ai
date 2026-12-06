@@ -206,6 +206,13 @@ resource "aws_ecs_service" "api" {
     }
   }
 
+  dynamic "service_registries" {
+    for_each = var.enable_evaluation_harness ? [1] : []
+    content {
+      registry_arn = aws_service_discovery_service.evaluation_api[0].arn
+    }
+  }
+
   depends_on = [aws_lb_listener.https]
 }
 

@@ -1,0 +1,114 @@
+groups:
+  - name: supplyforge-infrastructure-alerts
+    rules:
+      - alert: SupplyForgeHostHighCPU
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{job="node-exporter",mode="idle"}[5m])) * 100) > 85
+        for: 10m
+        labels:
+          severity: P2
+          service: infrastructure
+          environment: local
+          team: platform
+        annotations:
+          summary: "Host CPU usage is high on {{ $labels.instance }}"
+          description: "Non-idle host CPU has remained above 85% for 10 minutes. Check workload saturation before scaling or restarting services."
+          runbook_url: "https://github.com/NDT28092005/supplyforge-ai/blob/main/ops/runbooks/monitoring/infrastructure-resource-pressure.md"
+          dashboard_url: "http://localhost:3001/d/supplyforge-08-infrastructure-health"
+
+      - alert: SupplyForgeHostMemoryPressure
+        expr: (1 - (node_memory_MemAvailable_bytes{job="node-exporter"} / node_memory_MemTotal_bytes{job="node-exporter"})) * 100 > 90
+        for: 10m
+        labels:
+          severity: P2
+          service: infrastructure
+          environment: local
+          team: platform
+        annotations:
+          summary: "Host memory pressure is high on {{ $labels.instance }}"
+          description: "Available memory has remained below 10% for 10 minutes. Inspect memory consumers and recent workload changes."
+          runbook_url: "https://github.com/NDT28092005/supplyforge-ai/blob/main/ops/runbooks/monitoring/infrastructure-resource-pressure.md"
+          dashboard_url: "http://localhost:3001/d/supplyforge-08-infrastructure-health"
+
+      - alert: SupplyForgeHostFilesystemSpaceLow
+        expr: (node_filesystem_avail_bytes{job="node-exporter",fstype!~"tmpfs|overlay|squashfs|nsfs",mountpoint!~"/run/credentials/.+"} / node_filesystem_size_bytes{job="node-exporter",fstype!~"tmpfs|overlay|squashfs|nsfs",mountpoint!~"/run/credentials/.+"}) * 100 < 10
+        for: 10m
+        labels:
+          severity: P2
+          service: infrastructure
+          environment: local
+          team: platform
+        annotations:
+          summary: "Filesystem space is low on {{ $labels.instance }}:{{ $labels.mountpoint }}"
+          description: "Usable filesystem space has remained below 10% for 10 minutes. Review log, image, volume and Prometheus retention growth."
+          runbook_url: "https://github.com/NDT28092005/supplyforge-ai/blob/main/ops/runbooks/monitoring/infrastructure-resource-pressure.md"
+          dashboard_url: "http://localhost:3001/d/supplyforge-08-infrastructure-health"
+
+      - alert: SupplyForgeHostFilesystemReadOnly
+        expr: node_filesystem_readonly{job="node-exporter",fstype!~"tmpfs|overlay|squashfs|nsfs"} == 1
+        for: 2m
+        labels:
+          severity: P1
+          service: infrastructure
+          environment: local
+          team: platform
+        annotations:
+          summary: "Filesystem became read-only on {{ $labels.instance }}:{{ $labels.mountpoint }}"
+          description: "A writable host filesystem is reporting read-only. Check kernel and storage errors immediately; services may be unable to persist data."
+          runbook_url: "https://github.com/NDT28092005/supplyforge-ai/blob/main/ops/runbooks/monitoring/infrastructure-resource-pressure.md"
+          dashboard_url: "http://localhost:3001/d/supplyforge-08-infrastructure-health"
+
+      - alert: SupplyForgeHostNetworkErrors
+        expr: sum by (instance, device) (rate(node_network_receive_errs_total{job="node-exporter",device!="lo"}[5m]) + rate(node_network_transmit_errs_total{job="node-exporter",device!="lo"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: P3
+          service: infrastructure
+          environment: local
+          team: platform
+        annotations:
+          summary: "Network errors detected on {{ $labels.instance }}:{{ $labels.device }}"
+          description: "Receive or transmit errors have continued for 10 minutes. Verify the host interface, virtual network and upstream connectivity."
+          runbook_url: "https://github.com/NDT28092005/supplyforge-ai/blob/main/ops/runbooks/monitoring/infrastructure-resource-pressure.md"
+          dashboard_url: "http://localhost:3001/d/supplyforge-08-infrastructure-health"
+
+      - alert: SupplyForgeContainerCPUThrottlingHigh
+        expr: sum by (instance, name) (rate(container_cpu_cfs_throttled_periods_total{job="cadvisor",image!=""}[5m])) / sum by (instance, name) (rate(container_cpu_cfs_periods_total{job="cadvisor",image!=""}[5m])) > 0.25
+        for: 10m
+        labels:
+          severity: P3
+          service: infrastructure
+          environment: local
+          team: platform
+        annotations:
+          summary: "Container CPU throttling is high for {{ $labels.name }}"
+          description: "More than 25% of observed CFS periods have been throttled for 10 minutes. Review container CPU limits and workload demand."
+          runbook_url: "https://github.com/NDT28092005/supplyforge-ai/blob/main/ops/runbooks/monitoring/infrastructure-resource-pressure.md"
+          dashboard_url: "http://localhost:3001/d/supplyforge-08-infrastructure-health"
+
+      - alert: SupplyForgeSyntheticProbeDown
+        expr: probe_success{job=~"blackbox-http|blackbox-tcp|blackbox-icmp",monitoring_required="true"} == 0
+        for: 2m
+        labels:
+          severity: P2
+          service: infrastructure
+          environment: local
+          team: platform
+        annotations:
+          summary: "Synthetic {{ $labels.job }} probe failed for {{ $labels.instance }}"
+          description: "The endpoint is reachable by Prometheus but the configured HTTP, TCP or ICMP probe has failed for over two minutes."
+          runbook_url: "https://github.com/NDT28092005/supplyforge-ai/blob/main/ops/runbooks/monitoring/target-down.md"
+          dashboard_url: "http://localhost:3001/d/supplyforge-08-infrastructure-health"
+
+      - alert: SupplyForgeHTTPProbeSlow
+        expr: probe_duration_seconds{job="blackbox-http",monitoring_required="true"} > 3
+        for: 5m
+        labels:
+          severity: P3
+          service: infrastructure
+          environment: local
+          team: platform
+        annotations:
+          summary: "HTTP readiness probe is slow for {{ $labels.instance }}"
+          description: "The end-to-end HTTP probe has taken longer than three seconds for five minutes. Review application, database and network latency together."
+          runbook_url: "https://github.com/NDT28092005/supplyforge-ai/blob/main/ops/runbooks/monitoring/target-down.md"
+          dashboard_url: "http://localhost:3001/d/supplyforge-08-infrastructure-health"

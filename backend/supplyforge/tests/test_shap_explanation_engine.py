@@ -53,6 +53,7 @@ class TestSHAPExplanationEngine(TestCase):
 
     def test_ac01_ac02_ac03_model_integration_and_single_sku(self):
         """AC-01, AC-02, AC-03: Model integration, feature schema consistency & local explanation."""
+        self.assertIsNotNone(self.engine.explainer)
         payload = self.engine.explain_sku(
             sku="SKU_MERRIES_L_40",
             feature_dict=self.sample_features,

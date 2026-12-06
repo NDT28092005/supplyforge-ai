@@ -314,3 +314,39 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Same compact Vietnamese type system as the import-first home page. */
+.services-page,
+.services-page :is(button, h1, h2, h3, p, small, strong, span, b) {
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif !important;
+}
+
+.services-page .eyebrow,
+.services-page .section-caption,
+.services-page .section-index,
+.services-page .feature-number,
+.services-page .service-stack article > span,
+.services-page .service-stack b,
+.services-page .answer-list span {
+  letter-spacing: .01em;
+  text-transform: none;
+}
+
+.services-page .internal-hero { gap: clamp(1.6rem, 4vw, 3.5rem); min-height: 0; padding: clamp(1.75rem, 4vw, 3.75rem); }
+.services-page .internal-hero h1 { font-size: clamp(2.35rem, 4.2vw, 4.2rem); line-height: 1.06; max-width: 14ch; }
+.services-page .internal-hero__copy > p:not(.eyebrow) { font-size: .92rem; line-height: 1.6; max-width: 42rem; }
+.services-page .service-stack { min-height: 0; padding-top: 1.15rem; }
+.services-page .service-stack article { box-shadow: none; }
+.services-page .service-index { padding-block: clamp(3.75rem, 7vw, 5.5rem); }
+.services-page .section-heading h2 { font-size: clamp(2rem, 3.6vw, 3.35rem); max-width: 18ch; }
+.services-page .feature-list p,
+.services-page .answer-list p { line-height: 1.6; }
+
+.services-page .section-heading {
+  display: block;
+  margin-inline: auto;
+  max-width: 52rem;
+  text-align: center;
+}
+
+.services-page .section-heading h2 { margin-inline: auto; max-width: 21ch; }

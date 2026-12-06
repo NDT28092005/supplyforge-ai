@@ -1,0 +1,8 @@
+# File service discovery target. Keep host-specific addresses in this
+# directory so prometheus.yml remains portable between local and deployed
+# environments.
+- targets:
+    - 'node-exporter:9100'
+  labels:
+    component: 'host'
+    monitoring_required: 'true'

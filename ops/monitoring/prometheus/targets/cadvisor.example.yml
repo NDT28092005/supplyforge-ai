@@ -1,0 +1,7 @@
+# cAdvisor's default port is 8080; use the port exposed by the target host.
+- targets:
+    - '10.40.181.48:8080'
+  labels:
+    environment: 'staging'
+    component: 'containers'
+    monitoring_required: 'true'

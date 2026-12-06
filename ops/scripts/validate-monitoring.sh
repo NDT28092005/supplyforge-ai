@@ -26,7 +26,7 @@ echo "[4/5] Validating Grafana Provisioned Dashboards JSON Syntax..."
 python3 -c "
 import json, glob
 dashboards = glob.glob('ops/monitoring/grafana/dashboards/*.json')
-assert len(dashboards) >= 7, f'Expected at least 7 dashboards, found {len(dashboards)}'
+assert len(dashboards) >= 8, f'Expected at least 8 dashboards, found {len(dashboards)}'
 for path in sorted(dashboards):
     with open(path) as f:
         data = json.load(f)

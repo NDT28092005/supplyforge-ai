@@ -1,0 +1,28 @@
+Creating test database for alias 'default'...
+Found 18 test(s).
+.{"timestamp":"2026-12-03T16:54:49.474+00:00","level":"ERROR","logger":"django.request","message":"Service Unavailable: /health/dependencies","request_id":"-","status_code":503}
+.{"timestamp":"2026-12-03T16:54:49.477+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"908cd095-938c-4c21-8f97-3dc73f6fa845","event":"http_request_completed","method":"GET","path":"/api/v1/health/live","status_code":200,"duration_ms":0.61}
+..{"timestamp":"2026-12-03T16:54:49.483+00:00","level":"ERROR","logger":"django.request","message":"Service Unavailable: /health/ready","request_id":"-","status_code":503}
+.{"timestamp":"2026-12-03T16:54:49.487+00:00","level":"ERROR","logger":"django.request","message":"Service Unavailable: /health/ready","request_id":"-","status_code":503}
+.{"timestamp":"2026-12-03T16:54:49.719+00:00","level":"WARNING","logger":"supplyforge.views.health","message":"[HealthCheck] Redis check failed: Error 111 connecting to 127.0.0.1:6379. Connection refused.","request_id":"8f8acd4b-18be-4ba2-87c6-2a4a51966089"}
+{"timestamp":"2026-12-03T16:54:49.719+00:00","level":"ERROR","logger":"django.request","message":"Service Unavailable: /health/ready","request_id":"-","status_code":503}
+{"timestamp":"2026-12-03T16:54:49.721+00:00","level":"WARNING","logger":"supplyforge.views.health","message":"[HealthCheck] Redis check failed: Error 111 connecting to 127.0.0.1:6379. Connection refused.","request_id":"e35be1f2-661a-4540-bbe4-6d975640fb04"}
+{"timestamp":"2026-12-03T16:54:55.755+00:00","level":"WARNING","logger":"supplyforge.views.health","message":"[HealthCheck] Celery check failed: Error 111 connecting to 127.0.0.1:6379. Connection refused.","request_id":"e35be1f2-661a-4540-bbe4-6d975640fb04"}
+{"timestamp":"2026-12-03T16:54:55.756+00:00","level":"ERROR","logger":"django.request","message":"Service Unavailable: /health/dependencies","request_id":"-","status_code":503}
+.{"timestamp":"2026-12-03T16:54:55.761+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"f47adb89-1dee-4744-abef-f1ee98059fe6","event":"http_request_completed","method":"GET","path":"/api/v1/model/readiness","status_code":200,"duration_ms":1.19}
+.{"timestamp":"2026-12-03T16:54:55.765+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"af603f23-6502-4274-9b62-1a61ddbf25c6","event":"http_request_completed","method":"GET","path":"/api/v1/model/readiness","status_code":503,"duration_ms":1.42}
+{"timestamp":"2026-12-03T16:54:55.765+00:00","level":"ERROR","logger":"django.request","message":"Service Unavailable: /api/v1/model/readiness","request_id":"-","status_code":503}
+.{"timestamp":"2026-12-03T16:54:55.769+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"a222d3fb-9341-4417-a1e5-95ed4d75ae67","event":"http_request_completed","method":"GET","path":"/api/v1/health/live","status_code":200,"duration_ms":1.03}
+..{"timestamp":"2026-12-03T16:54:55.776+00:00","level":"WARNING","logger":"supplyforge.views.health","message":"[HealthCheck] Redis check failed: Error 111 connecting to 127.0.0.1:6379. Connection refused.","request_id":"d12f2c16-dca2-4d0d-b8c4-b22b4418bb56"}
+{"timestamp":"2026-12-03T16:54:55.776+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"d12f2c16-dca2-4d0d-b8c4-b22b4418bb56","event":"http_request_completed","method":"GET","path":"/api/v1/health/ready","status_code":503,"duration_ms":3.46}
+{"timestamp":"2026-12-03T16:54:55.777+00:00","level":"ERROR","logger":"django.request","message":"Service Unavailable: /api/v1/health/ready","request_id":"-","status_code":503}
+.{"timestamp":"2026-12-03T16:54:55.780+00:00","level":"WARNING","logger":"supplyforge.views.health","message":"[HealthCheck] Redis check failed: Error 111 connecting to 127.0.0.1:6379. Connection refused.","request_id":"3756c321-ff2b-4621-bb7f-bb583c2b2257"}
+{"timestamp":"2026-12-03T16:54:55.780+00:00","level":"ERROR","logger":"django.request","message":"Service Unavailable: /health/ready","request_id":"-","status_code":503}
+.....{"timestamp":"2026-12-03T16:54:55.816+00:00","level":"WARNING","logger":"supplyforge.services.model_loader","message":"ModelLoaderService initialization failed [MODEL_INCOMPATIBLE]: scikit-learn runtime 1.9.1 does not match artifact manifest 1.9.0","request_id":"-"}
+.
+----------------------------------------------------------------------
+Ran 18 tests in 6.354s
+
+OK
+Destroying test database for alias 'default'...
+System check identified no issues (0 silenced).

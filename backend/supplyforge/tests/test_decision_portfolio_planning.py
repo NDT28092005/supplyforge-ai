@@ -96,3 +96,29 @@ class DecisionPortfolioPlanningTests(TestCase):
         self.assertNotIn('DEC-STALE', result['input_decision_ids'])
         self.assertEqual(result['sections']['blocked'][0]['decision_id'], 'DEC-CONFLICT')
         self.assertEqual(result['sections']['blocked'][0]['queue_state'], 'BLOCKED_CONFLICT')
+
+    def test_portfolio_never_ranks_an_odoo_decision_until_governance_is_approved(self):
+        csv_decision = self._decision('DEC-CSV', 'SKU-CSV', exposure=1_000)
+        odoo_run = SlowMovingAssessmentRun.objects.create(
+            workspace=self.workspace, source_type='ODOO', source_key='ODOO:pending-approval',
+            analysis_as_of=timezone.now(), source_scope={},
+            source_scope_fingerprint='odoo-scope', source_snapshot_fingerprint='odoo-snapshot',
+            policy_version='test', policy_checksum='test', status='COMPLETED',
+            is_current=True, completed_at=timezone.now(),
+        )
+        DecisionRecord.objects.create(
+            decision_id='DEC-ODOO', workspace_id=self.workspace.id, sku='SKU-ODOO',
+            assessment_run=odoo_run, source_key=odoo_run.source_key,
+            status='RECOMMENDED', action_type='DISCOUNT', urgency='URGENT',
+            priority_tier='P1', capital_exposure=9_999_999, risk_score=999,
+            decision_evidence_snapshot={'state': 'READY'},
+        )
+
+        result = DecisionPortfolioService.build(
+            workspace_id=self.workspace.id,
+            config={'capacity': {'max_actions': 5}},
+        )
+
+        self.assertEqual(result['input_decision_ids'], [csv_decision.decision_id])
+        self.assertFalse(result['decision_source']['odoo_decisions_enabled'])
+        self.assertEqual(result['decision_source']['active_source_key'], 'CSV')

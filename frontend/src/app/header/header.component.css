@@ -536,3 +536,57 @@
   color: #48646a;
   font-size: .72rem;
 }
+
+/* Workspace chrome stays quiet; cobalt belongs to the active state and action. */
+.sf-header--app {
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom-color: #d9e1ea;
+}
+
+.sf-header--app .sf-brand__mark {
+  background: #edf5ff;
+  border-color: #c8dcf4;
+}
+
+.sf-header--app .sf-brand:hover .sf-brand__mark {
+  box-shadow: 0 4px 12px -8px rgba(23, 104, 210, 0.36);
+  transform: none;
+}
+
+.sf-header--app .sf-brand__glyph i,
+.sf-header--app .sf-brand__glyph i:nth-child(2) {
+  background: #1768d2;
+}
+
+.sf-header--app .sf-brand__glyph i:nth-child(3) {
+  background: #a8c9f2;
+}
+
+.sf-header--app .sf-brand__glyph i:nth-child(4) {
+  background: #162438;
+}
+
+.sf-header--app .sf-brand__copy strong span,
+.sf-header--app .sf-header__nav a:hover,
+.sf-header--app .sf-header__nav a.is-active,
+.sf-header--app .demo-button:hover,
+.sf-header--app .icon-button:hover {
+  color: #1768d2;
+}
+
+.sf-header--app .sf-header__nav a:hover,
+.sf-header--app .sf-header__nav a.is-active,
+.sf-header--app .icon-button:hover {
+  background: #edf5ff;
+}
+
+.sf-header--app .workspace-button {
+  background: #edf5ff;
+  border-color: #c8dcf4;
+  color: #1768d2;
+}
+
+.sf-header--app .workspace-button:hover {
+  background: #e4f0ff;
+  border-color: #a9c9ee;
+}

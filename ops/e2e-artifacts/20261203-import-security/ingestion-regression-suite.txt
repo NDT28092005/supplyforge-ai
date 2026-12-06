@@ -1,0 +1,19 @@
+Creating test database for alias 'default'...
+Found 28 test(s).
+System check identified no issues (0 silenced).
+...........{"timestamp":"2026-12-03T16:53:37.518+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"526757be-41cb-4ce7-9fea-c863e2e2e291","event":"http_request_completed","method":"GET","path":"/api/v2/ingestion/sessions/11f6a86f-4609-4eb6-a909-e7d696a1b1ef/dataset-versions","status_code":200,"duration_ms":10.8}
+{"timestamp":"2026-12-03T16:53:37.521+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"d7aced7b-e5c3-440e-af5b-b3eb46cffb1a","event":"http_request_completed","method":"GET","path":"/api/v2/ingestion/sessions/d4875aaf-876c-4bc0-b9df-45fb31a2c240/dataset-versions","status_code":403,"duration_ms":2.27}
+..............{"timestamp":"2026-12-03T16:53:37.878+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"2c8e62b0-0b8a-40f8-a65a-cc135474212c","event":"http_request_completed","method":"POST","path":"/api/v2/ingestion/upload","status_code":200,"duration_ms":104.52}
+...
+----------------------------------------------------------------------
+Ran 28 tests in 2.814s
+
+OK
+Destroying test database for alias 'default'...
+
+[SUCCESS] Streaming CSV Profiler test passed!
+  Rows: 50,000
+  Cols: 12
+  SKUs: 8
+  Date Range: 2025-01-01 -> 2025-06-30
+  Missing Warehouse: {'count': 2500, 'pct': 5.0}

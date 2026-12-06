@@ -1,0 +1,26 @@
+Creating test database for alias 'default'...
+Found 31 test(s).
+System check identified no issues (0 silenced).
+{"timestamp":"2026-12-03T16:53:04.138+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"50226e7c-e9b3-4aba-aaba-1785c1d94460","event":"http_request_completed","method":"GET","path":"/api/v1/tenant/context","status_code":401,"duration_ms":2.6}
+.{"timestamp":"2026-12-03T16:53:04.146+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"a1ea37ba-44df-4282-932b-39e2027437fc","event":"http_request_completed","method":"GET","path":"/api/v1/tenant/context","status_code":200,"duration_ms":2.08}
+.{"timestamp":"2026-12-03T16:53:04.151+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"993b5dc1-a1dd-4b73-b640-45fe1ec9559c","event":"http_request_completed","method":"GET","path":"/api/v1/tenant/context","status_code":401,"duration_ms":0.31}
+.{"timestamp":"2026-12-03T16:53:04.156+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"31d96df9-ef65-4001-912f-91b7e8ca2bc6","event":"http_request_completed","method":"GET","path":"/api/v1/tenant/context","status_code":401,"duration_ms":0.3}
+..{"timestamp":"2026-12-03T16:53:04.169+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"dc8417db-5809-4fb6-8076-52b0ed512e11","event":"http_request_completed","method":"GET","path":"/api/v1/workspaces/2/aging","status_code":403,"duration_ms":1.64}
+...{"timestamp":"2026-12-03T16:53:05.258+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"1b8d59de-ba60-4015-bd01-0a92908c4f92","event":"http_request_completed","method":"GET","path":"/api/v1/workspaces/1/dead-stock","status_code":401,"duration_ms":0.29}
+.{"timestamp":"2026-12-03T16:53:06.382+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"34c2cad3-6a26-41ce-b756-1ba5689f5d5e","event":"http_request_completed","method":"GET","path":"/api/v1/workspaces/2/aging","status_code":403,"duration_ms":1.89}
+.{"timestamp":"2026-12-03T16:53:07.470+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"ac182c57-a7d8-459b-ac79-62f4291d747d","event":"http_request_completed","method":"POST","path":"/api/v1/users/2","status_code":403,"duration_ms":1.83}
+.{"timestamp":"2026-12-03T16:53:08.585+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"61ec8627-34c9-4a65-b19e-ffc3842fe9ea","event":"http_request_completed","method":"POST","path":"/api/v1/auth/me/profile","status_code":200,"duration_ms":3.65}
+.{"timestamp":"2026-12-03T16:53:09.689+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"fa8a3fb7-e14a-4bed-abc7-fd60c2153db8","event":"http_request_completed","method":"GET","path":"/api/v1/workspaces/2/dead-stock","status_code":403,"duration_ms":1.67}
+.{"timestamp":"2026-12-03T16:53:10.764+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"e2ed078c-7e91-472f-a9c6-2bc031492915","event":"http_request_completed","method":"POST","path":"/api/v1/tenant/delete-data","status_code":403,"duration_ms":2.15}
+....{"timestamp":"2026-12-03T16:53:10.782+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"903fbb6b-9681-469b-8f0c-4e231adc2aaa","event":"http_request_completed","method":"PUT","path":"/api/v1/users/2","status_code":200,"duration_ms":3.69}
+.{"timestamp":"2026-12-03T16:53:10.794+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"ec2075f5-6887-4fe7-9bd8-f25c92490c7b","event":"http_request_completed","method":"PUT","path":"/api/v1/users/update","status_code":403,"duration_ms":1.6}
+.{"timestamp":"2026-12-03T16:53:10.807+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"2a4465a7-89f0-4d17-b2e9-f6d32c719ccc","event":"http_request_completed","method":"PUT","path":"/api/v1/auth/profile","status_code":403,"duration_ms":2.32}
+.{"timestamp":"2026-12-03T16:53:10.821+00:00","level":"INFO","logger":"supplyforge.http","message":"http_request_completed","request_id":"011e493b-d952-4ec2-b0f5-8056b3bd7bdf","event":"http_request_completed","method":"PUT","path":"/api/v1/auth/profile","status_code":200,"duration_ms":3.2}
+........./home/tungn/supplyforge-ai/backend/.venv/lib/python3.11/site-packages/django/test/utils.py:440: UserWarning: Overriding setting DATABASES can lead to unexpected behavior.
+  with self as context:
+..
+----------------------------------------------------------------------
+Ran 31 tests in 6.765s
+
+OK
+Destroying test database for alias 'default'...

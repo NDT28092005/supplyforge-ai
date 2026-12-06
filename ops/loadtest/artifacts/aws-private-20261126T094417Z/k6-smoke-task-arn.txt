@@ -1,0 +1,1 @@
+arn:aws:ecs:ap-southeast-1:410244642625:task/sf-staging/cce72cbfe9f2464e8e4df5559f66fcda

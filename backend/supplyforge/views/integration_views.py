@@ -33,6 +33,7 @@ from supplyforge.services.integration_security import (
 from supplyforge.services.odoo_connector import OdooConnector, OdooConnectorError
 from supplyforge.services.operational_analytics import OdooOperationalAnalyticsService
 from supplyforge.services.integration_health import IntegrationHealthService
+from supplyforge.services.risk_score_contract import build_risk_score_contract
 
 
 def _workspace(request):
@@ -658,6 +659,14 @@ def _operational_source_payload(connection, snapshot):
         'calculated_at': snapshot.calculated_at.isoformat() if snapshot else None,
         'status': snapshot.status if snapshot else 'PENDING',
         'risk_engine': snapshot.risk_engine_version if snapshot else 'odoo_operational_rules_v1',
+        'score_contract': build_risk_score_contract(
+            source_type='ODOO',
+            engine_version=snapshot.risk_engine_version if snapshot else 'odoo_operational_rules_v1',
+            analysis_as_of=(
+                snapshot.source_data_as_of.isoformat()
+                if snapshot and snapshot.source_data_as_of else None
+            ),
+        ),
         'coverage': snapshot.coverage if snapshot else {},
         'quality': quality,
     }
@@ -828,6 +837,7 @@ class IntegrationOperationalRiskView(APIView):
                     'priority_score': record.priority_score if record.priority_score is not None else record.risk_score,
                     'probability': record.risk_probability,
                     'has_calibrated_probability': record.risk_probability is not None,
+                    'score_semantics': evidence.get('score_semantics', 'RULE_PRIORITY_NOT_PROBABILITY'),
                 },
                 'primary_signals': record.primary_signals,
                 'supporting_signals': record.supporting_signals,
