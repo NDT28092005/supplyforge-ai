@@ -1,7 +1,9 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription, timer } from 'rxjs';
+import { exhaustMap } from 'rxjs/operators';
 import { ApiService } from '../api.service';
 import { IngestionStateService } from '../core/state/ingestion-state.service';
 
@@ -27,7 +29,7 @@ export interface SkuProfileItem {
   templateUrl: './dataset-profile-dashboard.component.html',
   styleUrls: ['./dataset-profile-dashboard.component.css']
 })
-export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
+export class DatasetProfileDashboardComponent implements OnInit, OnChanges, OnDestroy {
   @Input() sessionId: string = '';
   @Input() profileData: any = null;
   @Output() proceedToAnalysis = new EventEmitter<void>();
@@ -35,7 +37,7 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
   skuItems: SkuProfileItem[] = [];
   searchQuery: string = '';
   currentPage: number = 1;
-  pageSize: number = 15;
+  pageSize: number = 20;
   totalSkus: number = 0;
   totalPages: number = 1;
   loadingSkus: boolean = false;
@@ -45,6 +47,17 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
   sessionError = '';
   isProceeding = false;
   analysisError = '';
+  profilePending = false;
+  jobStatus = '';
+  jobStage = '';
+  jobProgress = 0;
+  jobStages: Record<string, any> = {};
+  jobError = '';
+  readonly pipelineStages = ['PARSING', 'PROFILING', 'MAPPING', 'IMPORTING', 'ML_INFERENCE', 'FINALIZING'];
+  private jobPollSub?: Subscription;
+  private polledJobId = '';
+  private searchDebounceId?: ReturnType<typeof setTimeout>;
+  private lastPolledStage = '';
   private sessionUnavailable = false;
 
   constructor(
@@ -70,7 +83,8 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
     if (this.sessionId) {
       this.loadSessionStatus();
       this.loadProfile();
-      this.loadSkuProfiles();
+      this.startJobPolling();
+      if (this.isProfileReady) this.loadSkuProfiles();
     }
   }
 
@@ -79,8 +93,14 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
     if (changes['sessionId'] && this.sessionId) {
       this.loadSessionStatus();
       this.loadProfile();
-      this.loadSkuProfiles();
+      this.startJobPolling();
+      if (this.isProfileReady) this.loadSkuProfiles();
     }
+  }
+
+  ngOnDestroy(): void {
+    this.stopJobPolling();
+    if (this.searchDebounceId) clearTimeout(this.searchDebounceId);
   }
 
   normalizeProfileData(): void {
@@ -90,7 +110,19 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
   }
 
   get hasProfileData(): boolean {
-    return !!this.profileData && Object.keys(this.profileData).length > 0;
+    return this.isProfileReady;
+  }
+
+  get isProfileReady(): boolean {
+    return !!this.profileData
+      && typeof this.profileData === 'object'
+      && !!this.profileData.readiness
+      && !this.profilePending;
+  }
+
+  get isImportInProgress(): boolean {
+    return ['PENDING', 'RUNNING', 'CANCEL_REQUESTED'].includes(this.jobStatus)
+      || ['UPLOADING', 'PROFILING', 'PROFILED', 'MAPPING', 'QUEUED', 'PROCESSING'].includes(this.sessionStatus);
   }
 
   get readinessStatus(): string | null {
@@ -109,7 +141,9 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
   }
 
   get canProceedToAnalysis(): boolean {
-    return this.hasProfileData && ['READY', 'READY_WITH_WARNING'].includes(this.readinessStatus || '');
+    return this.hasProfileData
+      && !this.isImportInProgress
+      && ['READY', 'READY_WITH_WARNING'].includes(this.readinessStatus || '');
   }
 
   displayValue(value: unknown): string | number {
@@ -123,7 +157,12 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
       this.apiService.getDatasetProfile(this.sessionId).subscribe({
         next: (res) => {
           this.loadingProfile = false;
+        if (res?.profilePending) {
+          this.profilePending = true;
+          return;
+        }
           if (res) {
+          this.profilePending = false;
             this.profileData = {
               ...res,
               updated_rows: res.updated_rows ?? res.incremental_merge_json?.updated_rows,
@@ -150,6 +189,10 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
       next: (session: any) => {
         this.sessionStatus = session?.status || '';
         this.sessionError = session?.errorMessage || '';
+        if (['FAILED', 'CANCELLED'].includes(this.sessionStatus)) {
+          this.jobError = this.sessionError || 'Không thể hoàn tất nhập dữ liệu. Dữ liệu đang hiển thị chưa bị thay đổi.';
+          this.profilePending = false;
+        }
         // The initial streaming profile remains useful when a later worker
         // stage fails. Preserve it so this final import screen explains what
         // was checked instead of marooning the user in the queue.
@@ -162,11 +205,16 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
   }
 
   loadSkuProfiles(): void {
-    if (!this.sessionId || this.sessionUnavailable) return;
+    if (!this.sessionId || this.sessionUnavailable || !this.isProfileReady) return;
     this.loadingSkus = true;
-    this.apiService.getSkuProfiles(this.sessionId, this.currentPage, this.searchQuery).subscribe({
+    this.apiService.getSkuProfiles(this.sessionId, this.currentPage, this.searchQuery, this.pageSize).subscribe({
       next: (res) => {
         this.loadingSkus = false;
+        if (res?.profilePending) {
+          this.profilePending = true;
+          this.skuItems = [];
+          return;
+        }
         this.skuItems = res.items || [];
         this.totalSkus = res.total || 0;
         this.totalPages = res.totalPages || 1;
@@ -184,11 +232,17 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
 
   onSearchChange(): void {
     this.currentPage = 1;
+    if (this.searchDebounceId) clearTimeout(this.searchDebounceId);
+    this.searchDebounceId = setTimeout(() => this.loadSkuProfiles(), 300);
+  }
+
+  onPageSizeChange(): void {
+    this.currentPage = 1;
     this.loadSkuProfiles();
   }
 
   goToPage(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
+    if (!this.loadingSkus && page >= 1 && page <= this.totalPages) {
       this.currentPage = page;
       this.loadSkuProfiles();
     }
@@ -248,5 +302,94 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
     const message = 'Phiên nạp dữ liệu không còn tồn tại. Vui lòng tải lại tệp CSV để tạo phiên mới.';
     this.ingestionState.invalidateSession(message);
     this.router.navigate(['/app/import']);
+  }
+
+  retryFromMapping(): void {
+    this.router.navigate(['/app/import/mapping']);
+  }
+
+  stageLabel(stage: string): string {
+    const labels: Record<string, string> = {
+      PARSING: 'Đọc cấu trúc tệp',
+      PROFILING: 'Đánh giá mức sẵn sàng',
+      MAPPING: 'Áp dụng ánh xạ cột',
+      IMPORTING: 'Nhập dữ liệu theo từng lô',
+      ML_INFERENCE: 'Tạo đánh giá rủi ro',
+      FINALIZING: 'Hoàn tất và cập nhật báo cáo',
+    };
+    return labels[stage] || 'Đang chuẩn bị xử lý';
+  }
+
+  importRowsProgress(): string | null {
+    const stage = this.jobStages?.['IMPORTING'] || {};
+    const processed = stage.rowsProcessed;
+    const total = stage.totalRows;
+    return typeof processed === 'number' && typeof total === 'number' && total > 0
+      ? `${processed.toLocaleString('vi-VN')} / ${total.toLocaleString('vi-VN')} dòng`
+      : null;
+  }
+
+  estimatedTimeLabel(): string | null {
+    const seconds = this.jobStages?.['IMPORTING']?.estimatedTimeRemainingSeconds;
+    if (typeof seconds !== 'number' || seconds < 0) return null;
+    if (seconds < 60) return `còn khoảng ${seconds} giây`;
+    return `còn khoảng ${Math.ceil(seconds / 60)} phút`;
+  }
+
+  trackBySku(_: number, item: SkuProfileItem): string {
+    return item.sku;
+  }
+
+  private startJobPolling(): void {
+    const jobId = this.ingestionState.state.activeJobId;
+    if (!jobId || this.sessionUnavailable) return;
+    if (this.jobPollSub && this.polledJobId === jobId) return;
+    this.stopJobPolling();
+    this.polledJobId = jobId;
+    this.jobPollSub = timer(0, 2_500).pipe(
+      exhaustMap(() => this.apiService.getJobStatus(jobId)),
+    ).subscribe({
+      next: (job) => this.applyJobStatus(job),
+      // A transient request error must not make the readiness page look like a
+      // failed import. The next bounded poll retries automatically.
+      error: () => undefined,
+    });
+  }
+
+  private stopJobPolling(): void {
+    this.jobPollSub?.unsubscribe();
+    this.jobPollSub = undefined;
+    this.polledJobId = '';
+  }
+
+  private applyJobStatus(job: any): void {
+    this.jobStatus = String(job?.status || '');
+    this.jobStage = String(job?.currentStage || '');
+    this.jobProgress = Math.max(0, Math.min(100, Number(job?.progressPct) || 0));
+    this.jobStages = job?.stages || {};
+
+    if (this.jobStatus === 'FAILED' || this.jobStatus === 'CANCELLED') {
+      this.jobError = job?.errorMessage || 'Không thể hoàn tất nhập dữ liệu. Dữ liệu đang hiển thị chưa bị thay đổi.';
+      this.sessionError = this.jobError;
+      this.profilePending = false;
+      this.stopJobPolling();
+      return;
+    }
+
+    const stageChanged = this.jobStage !== this.lastPolledStage;
+    if (stageChanged || this.jobStatus === 'COMPLETED') {
+      this.lastPolledStage = this.jobStage;
+      this.loadSessionStatus();
+      this.loadProfile();
+    }
+
+    if (this.jobStatus === 'COMPLETED') {
+      this.stopJobPolling();
+      this.profilePending = false;
+      this.loadProfile();
+      return;
+    }
+
+    this.profilePending = true;
   }
 }

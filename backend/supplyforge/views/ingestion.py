@@ -211,7 +211,7 @@ def ingestion_upload(request):
     from supplyforge.services.nfr_manager import NFRManager
     start_time = time.time()
 
-    # ── 1. Create ingestion session & IR-018 Concurrency check ─────────
+    # ── 1. Create the reviewable upload session ────────────────────────
     session = IngestionSession.objects.create(
         workspace=workspace,
         original_filename=file_obj.name,
@@ -220,14 +220,6 @@ def ingestion_upload(request):
         session_type=session_type,
         status='UPLOADING',
     )
-
-    from supplyforge.services.concurrency_manager import ImportConcurrencyManager
-    policy = request.data.get('concurrencyPolicy') or getattr(request, 'query_params', {}).get('concurrencyPolicy', 'queue')
-    concurrency_res = ImportConcurrencyManager.evaluate_and_register_session(session, policy=policy)
-    if concurrency_res['status'] == 'QUEUED':
-        return Response(concurrency_res, status=status.HTTP_202_ACCEPTED)
-    elif concurrency_res['status'] == 'REJECTED':
-        return Response(concurrency_res, status=status.HTTP_409_CONFLICT)
 
     try:
         # ── 2. Save file to disk (streaming, chunked) ────────────────
@@ -858,16 +850,6 @@ def process_file_async(request):
             'code': 'SESSION_TYPE_MISMATCH',
         }, status=status.HTTP_400_BAD_REQUEST)
 
-    # A fresh/initial dataset is intentionally completed in the existing
-    # wizard so the merchant sees its final validation result.  Only an
-    # incremental merge may enter the optional background queue; otherwise a
-    # direct API caller could bypass that visible review flow.
-    if session.session_type != 'INCREMENTAL':
-        return Response({
-            'error': 'Xử lý nền chỉ dùng cho phiên Bổ sung dữ liệu. Phiên nhập mới tiếp tục trong quy trình kiểm tra hiện tại.',
-            'code': 'ASYNC_INCREMENTAL_ONLY',
-        }, status=status.HTTP_400_BAD_REQUEST)
-
     if session.status == 'COMPLETED':
         return Response({
             'error': 'Phiên dữ liệu này đã được nhập. Hãy tải tệp mới nếu muốn cập nhật tiếp.',
@@ -964,12 +946,17 @@ def process_file_async(request):
         'jobId': str(job.id),
         'sessionId': str(session.id),
         'sessionType': session.session_type,
+        # The client keeps INITIAL imports in the readiness wizard, whereas
+        # an INCREMENTAL update returns to the current dashboard. Both use
+        # the same durable worker so a large CSV never holds an HTTP request.
+        'presentation': 'WIZARD' if session.session_type == 'INITIAL' else 'BACKGROUND',
         'status': job.status,
         'idempotentRetry': not created,
         'message': (
-            'Dữ liệu đang được xử lý nền. Báo cáo hiện tại vẫn giữ nguyên cho đến khi hoàn tất.'
-            if created else
-            'Tiến trình nhập dữ liệu này đang được xử lý nền.'
+            ('Đang chuẩn bị báo cáo mức sẵn sàng. Bạn có thể theo dõi tiến độ ngay trên màn hình này.'
+             if session.session_type == 'INITIAL' else
+             'Dữ liệu đang được xử lý nền. Báo cáo hiện tại vẫn giữ nguyên cho đến khi hoàn tất.')
+            if created else 'Tiến trình nhập dữ liệu này đang được xử lý.'
         ),
     }, status=status.HTTP_202_ACCEPTED)
 

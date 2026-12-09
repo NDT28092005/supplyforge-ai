@@ -26,6 +26,7 @@ from supplyforge.services.s3_multipart_ingestion import (
 )
 
 logger = logging.getLogger(__name__)
+STALE_IMPORT_SECONDS = 30 * 60
 
 
 def _safe_job_error(job):
@@ -65,6 +66,54 @@ def _execution_metadata(job):
 def _import_is_published(job):
     checkpoint = ((job.stages_json or {}).get('IMPORTING') or {}).get('checkpoint') or {}
     return checkpoint.get('phase') == 'PUBLISHED'
+
+
+def _reconcile_stale_import_job(job: BackgroundJob, now=None) -> BackgroundJob:
+    """Make job and ingestion-session state transition together after a crash.
+
+    Previously only the job was changed to FAILED by the jobs-list endpoint.
+    Its session stayed PROCESSING forever, which blocked later uploads and
+    left the readiness screen looking as if it had frozen.
+    """
+    # Heal records produced by earlier releases too: the old list endpoint
+    # could mark a job FAILED without touching its linked session.
+    if job.status in {'FAILED', 'CANCELLED'}:
+        session = job.ingestion_session
+        if session and session.status in {'UPLOADING', 'PROFILING', 'PROFILED', 'MAPPING', 'QUEUED', 'PROCESSING'}:
+            terminal_status = 'CANCELLED' if job.status == 'CANCELLED' else 'FAILED'
+            terminal_code = 'IMPORT_CANCELLED' if terminal_status == 'CANCELLED' else 'IMPORT_INTERRUPTED'
+            terminal_error = (
+                'Tiến trình nạp tệp đã bị hủy.'
+                if terminal_status == 'CANCELLED' else
+                'Tiến trình bị gián đoạn. Vui lòng kiểm tra ánh xạ cột và thử lại.'
+            )
+            session.status = terminal_status
+            session.error_code = terminal_code
+            session.error_message = job.error_message or terminal_error
+            session.save(update_fields=['status', 'error_code', 'error_message', 'updated_at'])
+        return job
+
+    if job.status not in {'PENDING', 'RUNNING'}:
+        return job
+
+    now = now or timezone.now()
+    age = (now - (job.updated_at or job.created_at)).total_seconds()
+    if age <= STALE_IMPORT_SECONDS and job.ingestion_session_id:
+        return job
+
+    public_error = 'Tiến trình bị gián đoạn do hệ thống khởi động lại. Vui lòng kiểm tra ánh xạ cột và thử lại.'
+    job.status = 'FAILED'
+    job.error_message = job.error_message or public_error
+    job.completed_at = now
+    job.save(update_fields=['status', 'error_message', 'completed_at', 'updated_at'])
+
+    session = job.ingestion_session
+    if session and session.status in {'UPLOADING', 'PROFILING', 'PROFILED', 'MAPPING', 'QUEUED', 'PROCESSING'}:
+        session.status = 'FAILED'
+        session.error_code = 'IMPORT_INTERRUPTED'
+        session.error_message = public_error
+        session.save(update_fields=['status', 'error_code', 'error_message', 'updated_at'])
+    return job
 
 
 def _get_workspace_from_request(request):
@@ -321,15 +370,10 @@ def list_jobs(request):
     for job in jobs:
         sess = job.ingestion_session
 
-        # Auto-reconcile only stale active workers. Cancellation remains
-        # requested until the worker reaches its next durable checkpoint.
-        if job.status in ['PENDING', 'RUNNING']:
-            time_since_update = (now - (job.updated_at or job.created_at)).total_seconds()
-            if time_since_update > 900 or not sess:  # 15 mins or missing session
-                job.status = 'FAILED'
-                job.error_message = job.error_message or 'Tiến trình bị gián đoạn do hệ thống khởi động lại. Vui lòng nhấn Thử lại.'
-                job.completed_at = now
-                job.save(update_fields=['status', 'error_message', 'completed_at', 'updated_at'])
+        # Cancellation is left for the worker checkpoint; only truly stale
+        # active jobs are reconciled into a matching terminal session state.
+        job = _reconcile_stale_import_job(job, now)
+        sess = job.ingestion_session
 
         filename = sess.original_filename if sess else (
             (job.result_summary_json.get('filename') if isinstance(job.result_summary_json, dict) else None) or 'Tệp dữ liệu CSV'
@@ -392,6 +436,7 @@ def get_job_status(request, job_id):
     except BackgroundJob.DoesNotExist:
         return Response({'error': 'Không tìm thấy job.'}, status=status.HTTP_404_NOT_FOUND)
 
+    job = _reconcile_stale_import_job(job)
     sess = job.ingestion_session
     filename = sess.original_filename if sess else (
         (job.result_summary_json.get('filename') if isinstance(job.result_summary_json, dict) else None) or 'Tệp dữ liệu CSV'

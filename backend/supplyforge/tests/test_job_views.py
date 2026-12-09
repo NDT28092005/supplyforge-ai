@@ -1,5 +1,6 @@
 from django.test import TestCase
 from django.utils import timezone
+from datetime import timedelta
 from rest_framework.test import APIClient
 
 from supplyforge.models import (
@@ -126,3 +127,19 @@ class JobViewsTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data['activeOnly'])
         self.assertEqual([job['jobId'] for job in response.data['jobs']], [str(self.job.id)])
+
+    def test_stale_job_reconciliation_also_unblocks_its_session(self):
+        """A crashed worker must not leave the wizard stuck in PROCESSING."""
+        BackgroundJob.objects.filter(id=self.job.id).update(
+            updated_at=timezone.now() - timedelta(minutes=31),
+        )
+
+        response = self.client.get(f'/api/v2/jobs/{self.job.id}/status')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['status'], 'FAILED')
+        self.job.refresh_from_db()
+        self.session.refresh_from_db()
+        self.assertEqual(self.job.status, 'FAILED')
+        self.assertEqual(self.session.status, 'FAILED')
+        self.assertEqual(self.session.error_code, 'IMPORT_INTERRUPTED')

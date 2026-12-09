@@ -23,6 +23,39 @@
       <p class="text-xs text-rose-800">Dữ liệu đang hiển thị trên các báo cáo chưa bị thay đổi. Hãy kiểm tra lại tệp hoặc ánh xạ cột rồi thực hiện lại.</p>
     </section>
 
+    <section *ngIf="isImportInProgress" aria-live="polite" class="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-7 space-y-5 shadow-xs">
+      <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div class="space-y-1">
+          <p class="text-xs font-bold text-indigo-700 uppercase tracking-wider">Tiến độ xử lý thực tế</p>
+          <h2 class="text-lg font-black text-slate-900">{{ stageLabel(jobStage) }}</h2>
+          <p class="text-xs text-slate-600 font-medium">Tệp lớn được xử lý nền theo từng lô. Trang này vẫn phản hồi bình thường trong lúc chờ.</p>
+        </div>
+        <span class="text-sm font-mono font-black text-slate-900 tabular-nums">{{ jobProgress }}%</span>
+      </div>
+
+      <div class="space-y-2">
+        <div class="h-2 rounded-full bg-slate-100 overflow-hidden" role="progressbar" [attr.aria-valuenow]="jobProgress" aria-valuemin="0" aria-valuemax="100">
+          <div class="h-full bg-indigo-600" [style.width.%]="jobProgress"></div>
+        </div>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 font-medium">
+          <span *ngIf="importRowsProgress()">Đã xử lý {{ importRowsProgress() }}</span>
+          <span *ngIf="estimatedTimeLabel()">{{ estimatedTimeLabel() }}</span>
+          <span *ngIf="!importRowsProgress()">Hệ thống sẽ hiện số dòng ngay khi bắt đầu nhập dữ liệu.</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div *ngFor="let stage of pipelineStages" class="rounded-xl border px-3 py-2 text-[11px] font-bold" [ngClass]="{
+              'border-emerald-200 bg-emerald-50 text-emerald-800': jobStages[stage]?.status === 'COMPLETED',
+              'border-indigo-200 bg-indigo-50 text-indigo-800': jobStages[stage]?.status === 'PROCESSING',
+              'border-slate-200 bg-slate-50 text-slate-500': jobStages[stage]?.status !== 'COMPLETED' && jobStages[stage]?.status !== 'PROCESSING'
+            }">
+          <p class="truncate">{{ stageLabel(stage) }}</p>
+          <p class="font-mono tabular-nums mt-0.5">{{ jobStages[stage]?.progress || 0 }}%</p>
+        </div>
+      </div>
+    </section>
+
     <div *ngIf="hasProfileData; else profileUnavailable" class="space-y-6 animate-fade-in">
 
       <!-- 1. Readiness Banner -->
@@ -344,6 +377,15 @@
               placeholder="Tìm kiếm mã SKU, tên sản phẩm..."
               class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 font-medium outline-none focus:border-indigo-500">
           </div>
+          <label class="text-xs text-slate-600 font-medium flex items-center gap-2">
+            Hiện
+            <select [(ngModel)]="pageSize" (ngModelChange)="onPageSizeChange()" class="border border-slate-200 rounded-lg bg-white px-2 py-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500">
+              <option [ngValue]="20">20</option>
+              <option [ngValue]="50">50</option>
+              <option [ngValue]="100">100</option>
+            </select>
+            SKU/trang
+          </label>
         </div>
 
         <!-- Table -->
@@ -362,7 +404,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 bg-white">
-              <tr *ngFor="let item of skuItems" class="hover:bg-slate-50/60 transition-colors">
+              <tr *ngFor="let item of skuItems; trackBy: trackBySku" class="hover:bg-slate-50/60 transition-colors">
                 <td class="p-3 font-bold text-indigo-700 font-mono whitespace-nowrap">{{ item.sku }}</td>
                 <td class="p-3 text-slate-700 font-medium max-w-[240px] truncate" [title]="item.product_name">{{
                   item.product_name }}</td>
@@ -384,7 +426,10 @@
                   </span>
                 </td>
               </tr>
-              <tr *ngIf="skuItems.length === 0">
+              <tr *ngIf="loadingSkus">
+                <td colspan="8" class="p-6 text-center text-slate-500 font-medium">Đang tải trang SKU này…</td>
+              </tr>
+              <tr *ngIf="!loadingSkus && skuItems.length === 0">
                 <td colspan="8" class="p-6 text-center text-slate-500 font-medium">
                   Không tìm thấy mã sản phẩm phù hợp.
                 </td>
@@ -397,11 +442,11 @@
         <div class="flex items-center justify-between pt-2 text-xs text-slate-600 font-medium">
           <span>Trang {{ currentPage }} / {{ totalPages }} (Tổng {{ totalSkus }} SKU)</span>
           <div class="flex gap-2">
-            <button (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1"
+            <button (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1 || loadingSkus"
               class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold cursor-pointer">
               Trang trước
             </button>
-            <button (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages"
+            <button (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages || loadingSkus"
               class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold cursor-pointer">
               Trang sau
             </button>
@@ -413,7 +458,7 @@
       <footer class="pt-4 flex items-center justify-between border-t border-slate-200">
         <span class="text-xs text-slate-600 font-medium flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full" [ngClass]="canProceedToAnalysis ? 'bg-emerald-500' : 'bg-amber-500'"></span>
-          {{ canProceedToAnalysis ? 'Dữ liệu đã được kiểm tra và có thể dùng để phân tích nhu cầu.' : 'Cần hoàn tất kiểm tra dữ liệu trước khi phân tích.' }}
+          {{ isImportInProgress ? 'Hệ thống đang hoàn tất dữ liệu; báo cáo sẽ mở khi tiến trình kết thúc.' : (canProceedToAnalysis ? 'Dữ liệu đã được kiểm tra và có thể dùng để phân tích nhu cầu.' : 'Cần hoàn tất kiểm tra dữ liệu trước khi phân tích.') }}
         </span>
         <button (click)="onProceed()" [disabled]="isProceeding || !canProceedToAnalysis"
           class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-7 py-3 rounded-xl transition-all active:scale-95 flex items-center gap-2 cursor-pointer shadow-xs disabled:cursor-not-allowed disabled:opacity-60">
@@ -429,9 +474,12 @@
     </div>
     <ng-template #profileUnavailable>
       <article class="bg-white border border-slate-200/80 rounded-3xl p-8 text-center space-y-3 shadow-xs">
-        <h2 class="text-lg font-bold text-slate-900">Chưa có kết quả kiểm tra dữ liệu</h2>
-        <p class="text-sm text-slate-600">{{ loadingProfile ? 'Đang tải kết quả từ phiên nạp dữ liệu.' : (profileLoadError || 'Hãy chạy kiểm tra dữ liệu trước khi mở phân tích.') }}</p>
-        <button *ngIf="sessionId && !loadingProfile" (click)="loadProfile()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Tải lại kết quả</button>
+        <h2 class="text-lg font-bold text-slate-900">{{ isImportInProgress ? 'Đang đánh giá mức sẵn sàng' : 'Chưa có kết quả kiểm tra dữ liệu' }}</h2>
+        <p class="text-sm text-slate-600">{{ isImportInProgress ? 'Báo cáo chi tiết và bảng SKU sẽ xuất hiện ngay sau khi worker hoàn tất giai đoạn đánh giá.' : (loadingProfile ? 'Đang tải kết quả từ phiên nạp dữ liệu.' : (profileLoadError || jobError || 'Hãy chạy kiểm tra dữ liệu trước khi mở phân tích.')) }}</p>
+        <div class="flex justify-center gap-2" *ngIf="!isImportInProgress">
+          <button *ngIf="sessionId && !loadingProfile" (click)="loadProfile()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Tải lại kết quả</button>
+          <button *ngIf="jobError" (click)="retryFromMapping()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-800 text-xs font-bold">Kiểm tra ánh xạ cột</button>
+        </div>
       </article>
     </ng-template>
   </section>

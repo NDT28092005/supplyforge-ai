@@ -192,8 +192,10 @@ export class ApiService {
     return this.http.get(`${this.apiUrl}/api/v1/ingestion/sessions/${sessionId}/profile/detail`);
   }
 
-  getSkuProfiles(sessionId: string, page: number = 1, search: string = ''): Observable<any> {
-    let params = new HttpParams().set('page', page.toString());
+  getSkuProfiles(sessionId: string, page: number = 1, search: string = '', pageSize: number = 20): Observable<any> {
+    let params = new HttpParams()
+      .set('page', page.toString())
+      .set('pageSize', Math.min(100, Math.max(10, pageSize)).toString());
     if (search) params = params.set('search', search);
     return this.http.get(`${this.apiUrl}/api/v1/ingestion/sessions/${sessionId}/sku-profiles`, { params });
   }

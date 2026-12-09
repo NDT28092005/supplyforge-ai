@@ -2,14 +2,12 @@ import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, S
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Subscription, forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { Subscription } from 'rxjs';
 import { FieldConfig } from '../field-config';
 import { ApiService } from '../api.service';
 import { IngestionStateService } from '../core/state/ingestion-state.service';
 import { ImportJobMonitorService } from '../core/state/import-job-monitor.service';
 import { ImportUpdateService } from '../core/state/import-update.service';
-import { WorkspaceViewCacheService } from '../core/state/workspace-view-cache.service';
 
 export interface ExtendedFieldConfig extends FieldConfig {
   required?: boolean;
@@ -67,7 +65,6 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
     private ingestionState: IngestionStateService,
     private importJobMonitor: ImportJobMonitorService,
     private importUpdates: ImportUpdateService,
-    private viewCache: WorkspaceViewCacheService,
     private router: Router
   ) {}
 
@@ -283,132 +280,48 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
 
     const state = this.ingestionState.state;
     const activeSessionId = state.activeSessionId;
-    const targetFile = state.uploadFile;
-
     if (this.router.url === '/app/import/mapping') {
       this.isProcessing = true;
       this.processingError = '';
       this.ingestionState.setProcessingBatch(true);
-      this.ingestionState.setDatasetStatus('processing', 'Đang chuẩn hóa dữ liệu, kiểm tra trùng lặp và cập nhật báo cáo.');
+      this.ingestionState.setDatasetStatus('processing', 'Đã tiếp nhận ánh xạ cột. Hệ thống đang xử lý tệp ở chế độ nền.');
 
-      // Bổ sung dữ liệu must retain the published dataset until the worker
-      // commits a fully valid replacement.  The user confirms the mapping in
-      // this same wizard, then returns to their previous tab instead of being
-      // forced into the monitoring page.
-      if (state.sessionType === 'INCREMENTAL' && activeSessionId) {
-        this.apiService.triggerDatasetProfiling(activeSessionId, this.finalMapping).subscribe({
-          next: (profileRes: any) => {
-            this.apiService.enqueueConfirmedImport(activeSessionId, this.finalMapping, 'INCREMENTAL').subscribe({
-              next: (job: any) => {
-                this.isProcessing = false;
-                this.ingestionState.setProcessingBatch(false);
-                if (profileRes?.profile) this.ingestionState.setProfileData(profileRes.profile);
-                this.ingestionState.queueBackgroundJob(
-                  job.jobId,
-                  activeSessionId,
-                  job.message || 'Dữ liệu đang được xử lý nền. Báo cáo hiện tại vẫn giữ nguyên.',
-                );
-                this.importUpdates.show({
-                  kind: 'queued',
-                  jobId: job.jobId,
-                  sessionId: activeSessionId,
-                  message: job.message || 'Dữ liệu đang được xử lý nền. Báo cáo hiện tại vẫn giữ nguyên.',
-                });
-                this.importJobMonitor.watch(job.jobId, activeSessionId);
-                this.router.navigateByUrl(state.returnRoute || '/app/dashboard');
-              },
-              error: (err: any) => {
-                this.handleProcessingError(err?.error?.error || 'Không thể bắt đầu nhập dữ liệu nền. Dữ liệu hiện tại chưa bị thay đổi.');
-              },
-            });
-          },
-          error: (err: any) => {
-            this.handleProcessingError(err?.error?.error || 'Không thể hoàn tất kiểm tra dữ liệu. Hãy xem lại tệp và ánh xạ cột.');
-          },
-        });
+      if (!activeSessionId) {
+        this.handleProcessingError('Không tìm thấy tệp nguồn của phiên nhập dữ liệu. Vui lòng tải lại tệp.');
         return;
       }
 
-      const onComplete = (profileRes: any, processRes?: any) => {
-        if (!processRes || processRes.status === 'REJECT') {
-          this.handleProcessingError(processRes?.error || 'Hệ thống không thể hoàn tất việc nhập dữ liệu.');
-          return;
-        }
-        this.isProcessing = false;
-        this.ingestionState.setProcessingBatch(false);
-        const baseProfile = profileRes?.profile || profileRes || {};
-        const proc = processRes || {};
-        const profileData = {
-          ...baseProfile,
-          ...proc,
-          duplicate_rows: proc.duplicate_rows ?? baseProfile.duplicate_rows ?? 0,
-          updated_rows: proc.updated_rows ?? proc.details?.updated_rows ?? baseProfile.updated_rows ?? 0,
-          data_corrections: proc.data_corrections ?? proc.details?.data_corrections ?? baseProfile.data_corrections ?? [],
-          rows_rejected: proc.rows_rejected ?? baseProfile.rows_rejected ?? 0,
-          rejected_rows: proc.rejected_rows ?? proc.details?.rejected_rows ?? baseProfile.rejected_rows ?? [],
-          overlap_detected: proc.overlap_detected ?? baseProfile.overlap_detected ?? false,
-          rows_received: proc.rows_received ?? baseProfile.rows_received ?? 0,
-          new_rows: proc.new_rows ?? baseProfile.new_rows ?? 0,
-          temporal_range: proc.temporal_range ?? baseProfile.temporal_range ?? null
-        };
-        this.ingestionState.setProfileData(profileData);
-        this.viewCache.invalidateWorkspace(this.apiService.getCurrentWorkspaceId());
-        this.ingestionState.setDatasetStatus('ready', 'Bộ dữ liệu đã sẵn sàng để phân tích.');
-        this.router.navigate(['/app/import/profile', activeSessionId || 'default']);
-      };
+      // Both initial and incremental imports use the durable worker. INITIAL
+      // remains in the existing readiness wizard; INCREMENTAL returns to the
+      // current report while its already-published data stays visible.
+      this.apiService.enqueueConfirmedImport(activeSessionId, this.finalMapping, state.sessionType).subscribe({
+        next: (job: any) => {
+          this.isProcessing = false;
+          this.ingestionState.setProcessingBatch(false);
+          this.ingestionState.queueBackgroundJob(job.jobId, activeSessionId, job.message);
+          this.importJobMonitor.watch(job.jobId, activeSessionId);
 
-      if (activeSessionId) {
-        // Profiling enriches the report; importing the operational dataset is
-        // the transaction that determines whether this flow is successful.
-        const profile$ = this.apiService.triggerDatasetProfiling(activeSessionId, this.finalMapping).pipe(
-          catchError(err => {
-            console.warn('Dataset profiling error:', err);
-            return of(null);
-          })
-        );
-
-        // When a page is refreshed, File is intentionally unavailable in
-        // sessionStorage. The backend safely reopens the uploaded session file.
-        const process$ = this.apiService.processFile(
-          targetFile,
-          this.finalMapping,
-          'user_default_001',
-          state.sessionType,
-          state.sessionType === 'INITIAL',
-          activeSessionId,
-        );
-
-        forkJoin([profile$, process$]).subscribe({
-          next: ([profileRes, processRes]) => onComplete(profileRes, processRes),
-          error: (err: any) => {
-            if (this.isSessionMissingError(err)) {
-              this.resetMissingSession();
-              return;
-            }
-            this.handleProcessingError(err?.error?.error || 'Không thể nhập dữ liệu. Dữ liệu hiện tại chưa bị thay thế.');
+          if (state.sessionType === 'INCREMENTAL') {
+            this.importUpdates.show({
+              kind: 'queued',
+              jobId: job.jobId,
+              sessionId: activeSessionId,
+              message: job.message || 'Dữ liệu đang được xử lý nền. Báo cáo hiện tại vẫn giữ nguyên.',
+            });
+            this.router.navigateByUrl(state.returnRoute || '/app/dashboard');
+            return;
           }
-        });
-      } else if (targetFile) {
-        this.apiService.processFile(
-          targetFile,
-          this.finalMapping,
-          'user_default_001',
-          state.sessionType,
-          state.sessionType === 'INITIAL',
-          activeSessionId,
-        ).subscribe({
-          next: (processRes) => onComplete(null, processRes),
-          error: (err: any) => {
-            if (this.isSessionMissingError(err)) {
-              this.resetMissingSession();
-              return;
-            }
-            this.handleProcessingError(err?.error?.error || 'Không thể nhập dữ liệu. Dữ liệu hiện tại chưa bị thay thế.');
+
+          this.router.navigate(['/app/import/profile', activeSessionId]);
+        },
+        error: (err: any) => {
+          if (this.isSessionMissingError(err)) {
+            this.resetMissingSession();
+            return;
           }
-        });
-      } else {
-        this.handleProcessingError('Không tìm thấy tệp nguồn của phiên nhập dữ liệu. Vui lòng tải lại tệp.');
-      }
+          this.handleProcessingError(err?.error?.error || 'Không thể bắt đầu xử lý tệp. Dữ liệu hiện tại chưa bị thay thế.');
+        },
+      });
     }
   }
 

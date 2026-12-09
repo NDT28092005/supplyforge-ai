@@ -65,7 +65,9 @@ class ConfirmedAsyncIngestionTests(TestCase):
         self.assertEqual(rejected_session.status, 'REJECTED')
         self.assertEqual(rejected_session.dataset_profile_json['validation']['status'], 'REJECT')
 
-    def test_initial_import_cannot_bypass_the_final_wizard_screen_via_background_queue(self):
+    @patch('supplyforge.services.ingestion_jobs.dispatch_import_job', return_value='celery-task-id')
+    @patch('supplyforge.views.ingestion.StorageBackend.exists', return_value=True)
+    def test_initial_import_runs_in_worker_but_stays_in_final_wizard(self, _exists, dispatch):
         self.session.session_type = 'INITIAL'
         self.session.save(update_fields=['session_type'])
 
@@ -75,9 +77,11 @@ class ConfirmedAsyncIngestionTests(TestCase):
             'mappingRule': {'itemSku': 'sku', 'orderDate': 'order_date', 'stock': 'quantity'},
         }, format='json')
 
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()['code'], 'ASYNC_INCREMENTAL_ONLY')
-        self.assertFalse(BackgroundJob.objects.filter(ingestion_session=self.session).exists())
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json()['presentation'], 'WIZARD')
+        self.assertEqual(response.json()['status'], 'PENDING')
+        self.assertTrue(BackgroundJob.objects.filter(ingestion_session=self.session).exists())
+        dispatch.assert_called_once()
 
     @patch('supplyforge.services.ingestion_jobs.dispatch_import_job', return_value='celery-task-id')
     @patch('supplyforge.views.ingestion.StorageBackend.exists', return_value=True)

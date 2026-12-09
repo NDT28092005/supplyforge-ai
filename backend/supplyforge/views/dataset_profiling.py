@@ -8,32 +8,20 @@ GET  /api/v2/ingestion/sessions/<id>/profile      Get Dataset Profile JSON & Dat
 GET  /api/v2/ingestion/sessions/<id>/sku-profiles Get paginated SKU Profiles
 """
 
-import json
 import logging
-import os
-import sys
 
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
-import pandas as pd
 
 from supplyforge.models import IngestionSession
 from supplyforge.services.storage_backend import StorageBackend
-
-# Add project root to sys.path to import src.ingestion.dataset_profiler
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
-
-from src.ingestion.dataset_profiler import DatasetProfiler
+from supplyforge.services.dataset_profile_artifacts import (
+    build_dataset_profile_artifacts,
+    get_sku_profile_page,
+)
 
 logger = logging.getLogger(__name__)
-
-
-def _session_reports_dir(session_id) -> str:
-    """Keep generated profile artifacts isolated from every other import."""
-    return os.path.join(PROJECT_ROOT, 'reports', 'ingestion', str(session_id))
 
 
 def _get_session_for_request(request, session_id):
@@ -60,40 +48,18 @@ def trigger_dataset_profiling(request, session_id):
             status=status.HTTP_400_BAD_REQUEST
         )
 
-    # Optional column mapping override from request body
-    column_mapping = request.data.get('columnMapping') or {}
+    # This explicit endpoint is retained for a manual retry/admin action. The
+    # normal import flow builds the same artifacts inside its data worker so a
+    # large file never blocks a browser request.
+    column_mapping = request.data.get('columnMapping') or request.data.get('mappingRule') or {}
 
     try:
-        # Load CSV with pandas
-        with StorageBackend.localize(session.storage_path) as local_path:
-            df = pd.read_csv(local_path, encoding_errors='replace')
-
-        profiler = DatasetProfiler(
-            df=df,
-            column_mapping=column_mapping,
-            session_id=str(session.id)
-        )
-        profile_result = profiler.run_full_profile()
-
-        # Report artifacts are session-scoped; a shared reports directory can
-        # leak SKU profiles or serve a previous upload after a refresh.
-        reports_dir = _session_reports_dir(session.id)
-        file_paths = profiler.export_reports(output_dir=reports_dir)
-
-        # Update IngestionSession DB record
-        readiness = profile_result.get('readiness', {})
-        session.readiness_status = readiness.get('status', 'READY')
-        session.readiness_score = readiness.get('readinessScore', 90.0)
-        session.dataset_profile_json = profile_result
-        session.save(update_fields=[
-            'readiness_status', 'readiness_score', 'dataset_profile_json', 'updated_at'
-        ])
+        profile_result = build_dataset_profile_artifacts(session, column_mapping)
 
         return Response({
             'sessionId': str(session.id),
             'status': session.status,
-            'readiness': readiness,
-            'reportsGenerated': file_paths,
+            'readiness': profile_result.get('readiness', {}),
             'profile': profile_result,
         })
 
@@ -115,31 +81,25 @@ def get_dataset_profile(request, session_id):
             status=status.HTTP_404_NOT_FOUND
         )
 
-    if not session.dataset_profile_json:
-        # If profile not yet generated, attempt to generate on the fly
-        if session.storage_path and StorageBackend.exists(session.storage_path):
-            with StorageBackend.localize(session.storage_path) as local_path:
-                df = pd.read_csv(local_path, encoding_errors='replace')
-            profiler = DatasetProfiler(df=df, session_id=str(session.id))
-            profile_result = profiler.run_full_profile()
-            reports_dir = _session_reports_dir(session.id)
-            profiler.export_reports(output_dir=reports_dir)
-
-            readiness = profile_result.get('readiness', {})
-            session.readiness_status = readiness.get('status', 'READY')
-            session.readiness_score = readiness.get('readinessScore', 90.0)
-            session.dataset_profile_json = profile_result
-            session.save(update_fields=[
-                'readiness_status', 'readiness_score', 'dataset_profile_json', 'updated_at'
-            ])
-            return Response(profile_result)
-
+    profile = session.dataset_profile_json or {}
+    has_readiness = isinstance(profile.get('readiness'), dict)
+    has_sku_artifact = bool(
+        session.sku_profile_storage_path and StorageBackend.exists(session.sku_profile_storage_path)
+    )
+    if not has_readiness or not has_sku_artifact:
+        if session.status in {'UPLOADING', 'PROFILING', 'PROFILED', 'MAPPING', 'QUEUED', 'PROCESSING'}:
+            return Response({
+                'sessionId': str(session.id),
+                'status': session.status,
+                'profilePending': True,
+                'message': 'Đang lập báo cáo mức sẵn sàng. Bạn có thể tiếp tục theo dõi tiến độ bên dưới.',
+            }, status=status.HTTP_202_ACCEPTED)
         return Response(
-            {'error': 'Phiên ingestion này chưa được chạy Dataset Profiling.'},
-            status=status.HTTP_404_NOT_FOUND
+            {'error': 'Báo cáo mức sẵn sàng chưa khả dụng cho phiên này. Vui lòng thử nhập lại tệp.'},
+            status=status.HTTP_409_CONFLICT,
         )
 
-    return Response(session.dataset_profile_json)
+    return Response(profile)
 
 
 @api_view(['GET'])
@@ -152,55 +112,28 @@ def get_sku_profiles(request, session_id):
             status=status.HTTP_404_NOT_FOUND
         )
 
-    search = request.GET.get('search', '').strip().lower()
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('pageSize', 20))
+    try:
+        page = max(1, int(request.GET.get('page', 1)))
+        page_size = min(100, max(10, int(request.GET.get('pageSize', 20))))
+    except (TypeError, ValueError):
+        return Response({'error': 'page và pageSize phải là số nguyên hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Read only artifacts generated by this session, or regenerate from its
-    # own source file. Never fall through to another workspace's report.
-    reports_dir = _session_reports_dir(session.id)
-    parquet_path = os.path.join(reports_dir, 'sku_profile.parquet')
-    csv_path = os.path.join(reports_dir, 'sku_profile.csv')
+    page_data = get_sku_profile_page(
+        session,
+        page=page,
+        page_size=page_size,
+        search=request.GET.get('search', ''),
+    )
+    if page_data is not None:
+        return Response(page_data)
 
-    sku_df = pd.DataFrame()
-    if os.path.exists(parquet_path):
-        try:
-            sku_df = pd.read_parquet(parquet_path)
-        except Exception:
-            pass
+    if session.status in {'UPLOADING', 'PROFILING', 'PROFILED', 'MAPPING', 'QUEUED', 'PROCESSING'}:
+        return Response({
+            'profilePending': True,
+            'status': session.status,
+            'items': [],
+            'page': page,
+            'pageSize': page_size,
+        }, status=status.HTTP_202_ACCEPTED)
 
-    if sku_df.empty and os.path.exists(csv_path):
-        sku_df = pd.read_csv(csv_path)
-
-    if sku_df.empty and session.storage_path and StorageBackend.exists(session.storage_path):
-        with StorageBackend.localize(session.storage_path) as local_path:
-            df = pd.read_csv(local_path, encoding_errors='replace')
-        profiler = DatasetProfiler(df=df, session_id=str(session.id))
-        profiler.run_full_profile()
-        profiler.export_reports(output_dir=reports_dir)
-        sku_df = profiler._last_sku_df
-
-    if sku_df.empty:
-        return Response({'total': 0, 'page': page, 'pageSize': page_size, 'items': []})
-
-    # Search filter
-    if search:
-        mask = (
-            sku_df['sku'].astype(str).str.lower().str.contains(search) |
-            sku_df['product_name'].astype(str).str.lower().str.contains(search)
-        )
-        sku_df = sku_df[mask]
-
-    total_count = len(sku_df)
-    start_idx = (page - 1) * page_size
-    end_idx = start_idx + page_size
-
-    sliced = sku_df.iloc[start_idx:end_idx].to_dict(orient='records')
-
-    return Response({
-        'total': total_count,
-        'page': page,
-        'pageSize': page_size,
-        'totalPages': (total_count + page_size - 1) // page_size if page_size > 0 else 1,
-        'items': sliced,
-    })
+    return Response({'total': 0, 'page': page, 'pageSize': page_size, 'totalPages': 1, 'items': []})

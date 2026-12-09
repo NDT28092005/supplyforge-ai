@@ -1,10 +1,15 @@
 import os
 import tempfile
 from django.test import TestCase
+from django.test import override_settings
 from rest_framework.test import APIRequestFactory
 from supplyforge.models import IngestionSession, Workspace
 from supplyforge.tests.fixture_builders import create_large_sales_orders_fixture
-from supplyforge.views.dataset_profiling import _session_reports_dir, get_dataset_profile
+from supplyforge.views.dataset_profiling import get_dataset_profile
+from supplyforge.services.dataset_profile_artifacts import (
+    build_dataset_profile_artifacts,
+    get_sku_profile_page,
+)
 from src.ingestion.dataset_profiler import DatasetProfiler
 import pandas as pd
 
@@ -58,22 +63,33 @@ class DatasetProfilerTestCase(TestCase):
         self.assertTrue(os.path.exists(files['dataset_quality_report']))
         self.assertTrue(os.path.exists(files['data_quality_summary']))
 
-    def test_profile_artifacts_and_lookup_are_scoped_to_the_session_workspace(self):
-        """A profile request must not fall back to another session's reports."""
+    def test_profile_lookup_is_scoped_to_the_session_workspace(self):
+        """A profile request must not fall back to another tenant's data."""
         other_workspace = Workspace.objects.create(name="Other WS", slug="other-ws-profiler")
         other_session = IngestionSession.objects.create(
             workspace=other_workspace,
             original_filename="other.csv",
             status="PROFILED",
         )
-        self.assertNotEqual(
-            _session_reports_dir(self.session.id),
-            _session_reports_dir(other_session.id),
-        )
-
         request = APIRequestFactory().get(f'/api/v2/ingestion/sessions/{other_session.id}/profile/detail')
         request.tenant_context_validated = True
         request.workspace_id = self.workspace.id
         response = get_dataset_profile(request, other_session.id)
 
         self.assertEqual(response.status_code, 404)
+
+    def test_worker_profile_artifact_serves_only_requested_sku_page(self):
+        """The web path gets a bounded page, never a 50k-row dataframe."""
+        # Local storage is intentionally redirected into the disposable test
+        # directory so this test proves the artifact contract without keeping
+        # report files in the repository.
+        with override_settings(INGESTION_UPLOAD_DIR=self.fixture_dir.name):
+            profile = build_dataset_profile_artifacts(self.session)
+            self.session.refresh_from_db()
+            page = get_sku_profile_page(self.session, page=1, page_size=3)
+
+        self.assertEqual(profile['sku_profile_count'], 8)
+        self.assertTrue(self.session.sku_profile_storage_path)
+        self.assertEqual(page['total'], 8)
+        self.assertEqual(len(page['items']), 3)
+        self.assertEqual(page['totalPages'], 3)

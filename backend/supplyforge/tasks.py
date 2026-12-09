@@ -653,24 +653,37 @@ def _stage_profile(job: BackgroundJob, context: dict) -> dict:
             'end': profile.date_range_end,
         },
     }
+    session.status = 'PROFILING'
     if session.raw_storage_path:
         extension = os.path.splitext(session.original_filename)[1].lower() or '.csv'
         session.lake_storage_path = StorageBackend.publish_raw_to_lake(
             session.raw_storage_path,
             f'bronze/workspace-{session.workspace_id}/sessions/{session.id}/source{extension}',
         )
-    session.status = 'PROFILED'
     session.save(update_fields=[
         'total_rows', 'total_columns', 'headers_json', 'column_types_json',
         'preview_rows_json', 'missing_values_json', 'date_range_start', 'date_range_end', 'dataset_profile_json',
         'lake_storage_path', 'status', 'updated_at'
     ])
 
+    # Full readiness and SKU statistics can be expensive for a 50k+ row
+    # marketplace export. Build them in this worker exactly once, then let the
+    # web API stream only the requested SKU page from the durable artifact.
+    _update_stage_progress(job, 'PROFILING', 55, 'PROCESSING', 30)
+    from supplyforge.services.dataset_profile_artifacts import build_dataset_profile_artifacts
+
+    detailed_profile = build_dataset_profile_artifacts(
+        session,
+        session.column_mapping_json or {},
+    )
+    session.status = 'PROFILED'
+    session.save(update_fields=['status', 'updated_at'])
+
     from supplyforge.services.lakehouse_ingestion import LakehouseIngestionService
 
     dataset_version = LakehouseIngestionService.prepare_version(session)
 
-    context['profile'] = session.dataset_profile_json
+    context['profile'] = detailed_profile
     context['dataset_version_id'] = str(dataset_version.id)
     context['dataset_version'] = dataset_version.version_label
     _update_stage_progress(job, 'PROFILING', 100, 'COMPLETED', 35)

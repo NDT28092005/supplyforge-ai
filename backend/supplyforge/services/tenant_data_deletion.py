@@ -115,7 +115,12 @@ class TenantDataDeletionService:
         counts['raw_data_files'] = sum(
             1
             for session in querysets['raw_data_sessions']
-            for path in (session.storage_path, session.raw_storage_path, session.processed_storage_path)
+            for path in (
+                session.storage_path,
+                session.raw_storage_path,
+                session.processed_storage_path,
+                session.sku_profile_storage_path,
+            )
             if path
         )
         return {
@@ -136,7 +141,12 @@ class TenantDataDeletionService:
         storage_paths = [
             path
             for session in querysets['raw_data_sessions']
-            for path in (session.storage_path, session.raw_storage_path, session.processed_storage_path)
+            for path in (
+                session.storage_path,
+                session.raw_storage_path,
+                session.processed_storage_path,
+                session.sku_profile_storage_path,
+            )
             if path
         ]
 

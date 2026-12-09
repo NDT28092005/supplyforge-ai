@@ -40,6 +40,10 @@ class IngestionSession(models.Model):
     storage_path = models.CharField(max_length=1024, blank=True, default='')
     raw_storage_path = models.CharField(max_length=1024, blank=True, default='')
     processed_storage_path = models.CharField(max_length=1024, blank=True, default='')
+    # Streamable, worker-generated SKU statistics used by the readiness UI.
+    # Keeping this outside dataset_profile_json prevents a large SKU catalog
+    # from being sent in the summary response.
+    sku_profile_storage_path = models.CharField(max_length=1024, blank=True, default='')
     lake_storage_path = models.CharField(max_length=1024, blank=True, default='')
     s3_upload_id = models.CharField(max_length=512, blank=True, default='')
     s3_object_key = models.CharField(max_length=1024, blank=True, default='')
