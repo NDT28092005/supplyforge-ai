@@ -25,12 +25,32 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ /app/
 COPY src/ /app/src/
 COPY models/ /app/models/
+# Some long-lived analytics paths are resolved from the repository root, while
+# Django itself runs from /app.  Package their immutable inputs at the root so
+# the non-root runtime behaves exactly like the checked-out project.
+COPY contracts/ /contracts/
+COPY contracts/ /app/contracts/
+COPY frontend/nginx-main.conf /frontend/nginx-main.conf
+COPY frontend/nginx.conf /frontend/nginx.conf
+# The serving manifest intentionally names these two feature-store artifacts.
+# Copying only the declared immutable snapshot keeps the runtime image small
+# while allowing the primary XGBoost path (and its feature lookup) to work.
+COPY data/data/processed/gold_feature_store.parquet /data/processed/gold_feature_store.parquet
+COPY data/data/processed/gold_feature_store_metadata.json /data/processed/gold_feature_store_metadata.json
+# Backend services resolve policies from the repository root (`/config`),
+# whereas the shared analytics package resolves them from `/app/config`.
+# Keep one identical immutable copy at both established paths so background
+# workers and decision screens never fall back to an unintended default.
+COPY config/ /config/
+COPY config/ /app/config/
+COPY schemas/ /app/schemas/
 
 # Do not run the application as root inside the container.
 RUN addgroup --system supplyforge && \
     adduser --system --home /home/supplyforge --ingroup supplyforge supplyforge && \
-    mkdir -p /home/supplyforge && \
-    chown -R supplyforge:supplyforge /app
+    mkdir -p /home/supplyforge /app/uploads/ingestion /app/reports /app/data/processed /reports /data/processed /contracts && \
+    ln -s /app/models /models && \
+    chown -R supplyforge:supplyforge /home/supplyforge /app/uploads /app/reports /app/data /app/models /app/contracts /reports /data /contracts
 ENV HOME=/home/supplyforge
 USER supplyforge
 

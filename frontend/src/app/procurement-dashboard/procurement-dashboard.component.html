@@ -96,6 +96,11 @@
           </div>
         </article>
       </div>
+      <nav *ngIf="portfolio.pagination?.totalPages > 1" class="portfolio-pagination" aria-label="Phân trang danh mục mua hàng">
+        <button type="button" (click)="loadPortfolio(portfolioPage - 1)" [disabled]="!portfolio.pagination?.hasPrevious || isPortfolioLoading">Trang trước</button>
+        <span>Trang {{ portfolio.pagination?.page }} / {{ portfolio.pagination?.totalPages }}</span>
+        <button type="button" (click)="loadPortfolio(portfolioPage + 1)" [disabled]="!portfolio.pagination?.hasNext || isPortfolioLoading">Trang sau</button>
+      </nav>
       <ng-template #emptyPortfolio><p class="notice">Chưa có SKU nào đủ bằng chứng tồn kho, điều khoản nhà cung cấp hoặc quyết định tạm dừng tái nhập để lập danh mục.</p></ng-template>
     </ng-container>
   </section>

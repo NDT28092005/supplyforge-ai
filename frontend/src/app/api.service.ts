@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { environment } from '../environments/environment';
 import { AuthService } from './auth.service';
+import { WorkspaceViewCacheService } from './core/state/workspace-view-cache.service';
 
 export interface IngestionSessionPage {
   items: any[];
@@ -20,13 +21,21 @@ export interface IngestionSessionPage {
   providedIn: 'root'
 })
 export class ApiService {
-  private apiUrl = (typeof window !== 'undefined' && (window as any).__SUPPLYFORGE_API_URL__)
-    || environment.apiUrl
-    || 'https://supplyforge-ai-backend.onrender.com';
+  // A runtime URL remains available for explicit integrations, but the
+  // deliberate empty string is meaningful: it makes all API traffic relative
+  // to the UI origin and lets Nginx route it to the matching backend stack.
+  private apiUrl = (() => {
+    const runtimeUrl = typeof window !== 'undefined'
+      ? (window as any).__SUPPLYFORGE_API_URL__
+      : undefined;
+    const configuredUrl = typeof runtimeUrl === 'string' ? runtimeUrl : environment.apiUrl;
+    return configuredUrl.replace(/\/+$/, '');
+  })();
 
   constructor(
     private http: HttpClient,
-    private authService: AuthService
+    private authService: AuthService,
+    private viewCache: WorkspaceViewCacheService,
   ) {}
 
   getCurrentWorkspaceId(): number {
@@ -41,6 +50,23 @@ export class ApiService {
 
   getApiUrl(): string {
     return this.apiUrl;
+  }
+
+  private cachedView<T>(viewKey: string, loader: () => Observable<T>, ttlMs = 5 * 60_000): Observable<T> {
+    return this.viewCache.getOrLoad(this.getCurrentWorkspaceId(), viewKey, loader, ttlMs);
+  }
+
+  private cacheKey(prefix: string, params: Record<string, unknown> = {}): string {
+    const entries = Object.keys(params).sort().map(key => [key, params[key]]);
+    return `${prefix}:${JSON.stringify(entries)}`;
+  }
+
+  private invalidateDecisionViews(): void {
+    this.viewCache.invalidatePrefix(this.getCurrentWorkspaceId(), 'decisions:');
+  }
+
+  private invalidateCapitalViews(): void {
+    this.viewCache.invalidatePrefix(this.getCurrentWorkspaceId(), 'capital:');
   }
 
   ping(): Observable<any> {
@@ -189,6 +215,14 @@ export class ApiService {
     return this.http.post(`${this.apiUrl}/api/v1/import/process`, formData);
   }
 
+  enqueueConfirmedImport(sessionId: string, mappingRule: Record<string, string>, sessionType: 'INITIAL' | 'INCREMENTAL'): Observable<any> {
+    return this.http.post(`${this.apiUrl}/api/v2/ingestion/process-async`, {
+      sessionId,
+      mappingRule,
+      sessionType,
+    });
+  }
+
   clearData(userId = 'user_default_001'): Observable<any> {
     return this.http.delete(`${this.apiUrl}/api/v1/import/clear?userId=${userId}`);
   }
@@ -270,12 +304,18 @@ export class ApiService {
     return this.http.post(`${this.apiUrl}/api/v2/jobs/upload`, formData);
   }
 
-  getJobsList(workspaceId: number = 1): Observable<any> {
+  getJobsList(workspaceId: number = this.getCurrentWorkspaceId()): Observable<any> {
     return this.http.get(`${this.apiUrl}/api/v2/jobs/?workspaceId=${workspaceId}`);
   }
 
   getExecutiveDashboardSummaryCached(workspaceId: number = this.getCurrentWorkspaceId()): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v2/query/dashboard-summary?workspaceId=${workspaceId}`);
+    return this.viewCache.getOrLoad(workspaceId, 'executive:summary', () =>
+      this.http.get(`${this.apiUrl}/api/v2/query/dashboard-summary?workspaceId=${workspaceId}`),
+    );
+  }
+
+  getJobStatus(jobId: string): Observable<any> {
+    return this.http.get(`${this.apiUrl}/api/v2/jobs/${encodeURIComponent(jobId)}/status`);
   }
 
   refreshExecutiveDashboardCache(): Observable<any> {
@@ -607,19 +647,27 @@ export class ApiService {
   // ── Module 03 Analytics M3-07 & M3-08 APIs ──
   getM3RiskSummary(sessionId?: string): Observable<any> {
     const params = sessionId ? { session_id: sessionId } : {};
-    return this.http.get(`${this.apiUrl}/api/v1/risk/summary`, { params });
+    return this.cachedView(this.cacheKey('risk-summary', params), () =>
+      this.http.get(`${this.apiUrl}/api/v1/risk/summary`, { params }),
+    );
   }
 
   getM3RiskAssessments(params: any = {}): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/risk/assessments/list`, { params });
+    return this.cachedView(this.cacheKey('risk-assessments', params), () =>
+      this.http.get(`${this.apiUrl}/api/v1/risk/assessments/list`, { params }),
+    );
   }
 
   getSlowMovingQuality(source: string = 'CSV'): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/risk/quality/`, { params: { source } });
+    return this.cachedView(this.cacheKey('risk-quality', { source }), () =>
+      this.http.get(`${this.apiUrl}/api/v1/risk/quality/`, { params: { source } }),
+    );
   }
 
   getSlowMovingAlertHealth(source: string = 'CSV'): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/risk/health/`, { params: { source } });
+    return this.cachedView(this.cacheKey('risk-health', { source }), () =>
+      this.http.get(`${this.apiUrl}/api/v1/risk/health/`, { params: { source } }),
+    );
   }
 
   getSlowMovingAlertPassport(alertId: string): Observable<any> {
@@ -647,6 +695,10 @@ export class ApiService {
 
   getM3RiskAssessmentDetail(id: string): Observable<any> {
     return this.http.get(`${this.apiUrl}/api/v1/risk/assessments/${id}`);
+  }
+
+  getTemporalResearchEvidence(assessmentId: string): Observable<any> {
+    return this.http.get(`${this.apiUrl}/api/v1/risk/assessments/${assessmentId}/temporal-research`);
   }
 
   getM3SkuRisk(skuId: string): Observable<any> {
@@ -713,11 +765,15 @@ export class ApiService {
 
   // ── Module 05 Capital Exposure & Aging APIs (M5-09 & M5-10) ──
   createCapitalExposureAnalysis(payload: any = {}): Observable<any> {
-    return this.http.post(`${this.apiUrl}/api/capital-exposure/analyses`, payload);
+    return this.http.post(`${this.apiUrl}/api/capital-exposure/analyses`, payload).pipe(
+      tap(() => this.invalidateCapitalViews()),
+    );
   }
 
   getLatestCapitalExposureAnalysis(): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/capital-exposure/analyses/latest`);
+    return this.cachedView('capital:latest', () =>
+      this.http.get(`${this.apiUrl}/api/capital-exposure/analyses/latest`),
+    );
   }
 
   getCapitalExposureAnalysis(analysisId: string): Observable<any> {
@@ -725,11 +781,15 @@ export class ApiService {
   }
 
   getCapitalExposureSummary(analysisId: string): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/capital-exposure/analyses/${analysisId}/summary`);
+    return this.cachedView(`capital:summary:${analysisId}`, () =>
+      this.http.get(`${this.apiUrl}/api/capital-exposure/analyses/${analysisId}/summary`),
+    );
   }
 
   listCapitalExposureItems(analysisId: string, params: any = {}): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/capital-exposure/analyses/${analysisId}/items`, { params });
+    return this.cachedView(this.cacheKey(`capital:items:${analysisId}`, params), () =>
+      this.http.get(`${this.apiUrl}/api/capital-exposure/analyses/${analysisId}/items`, { params }),
+    );
   }
 
   getCapitalExposureSkuDetail(analysisId: string, skuId: string): Observable<any> {
@@ -752,41 +812,49 @@ export class ApiService {
         params = params.set(key, filters[key]);
       }
     });
-    return this.http.get(`${this.apiUrl}/api/v1/decisions/`, { params });
+    return this.cachedView(this.cacheKey('decisions:list', filters), () =>
+      this.http.get(`${this.apiUrl}/api/v1/decisions/`, { params }),
+    );
   }
 
   getDecisionSummary(): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/decisions/summary/`);
+    return this.cachedView('decisions:summary', () => this.http.get(`${this.apiUrl}/api/v1/decisions/summary/`));
   }
 
   getDecisionDataStatus(): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/decisions/data-status/`);
+    return this.cachedView('decisions:data-status', () => this.http.get(`${this.apiUrl}/api/v1/decisions/data-status/`));
   }
 
   getDecisionLearningReport(days: number = 7): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/decisions/learning-report/`, {
+    return this.cachedView(`decisions:learning:${days}`, () => this.http.get(`${this.apiUrl}/api/v1/decisions/learning-report/`, {
       params: new HttpParams().set('days', String(days)),
-    });
+    }));
   }
 
   refreshDecisionRecommendations(): Observable<any> {
-    return this.http.post(`${this.apiUrl}/api/v1/decisions/refresh/`, {});
+    return this.http.post(`${this.apiUrl}/api/v1/decisions/refresh/`, {}).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   getDecisionPortfolioQueue(): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/decisions/portfolio-queue/`);
+    return this.cachedView('decisions:portfolio-queue', () => this.http.get(`${this.apiUrl}/api/v1/decisions/portfolio-queue/`));
   }
 
   buildDecisionPortfolioQueue(constraints: any): Observable<any> {
-    return this.http.post(`${this.apiUrl}/api/v1/decisions/portfolio-queue/`, { constraints });
+    return this.http.post(`${this.apiUrl}/api/v1/decisions/portfolio-queue/`, { constraints }).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   getWeeklyActionPlan(): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/decisions/weekly-action-plan/`);
+    return this.cachedView('decisions:weekly-action-plan', () => this.http.get(`${this.apiUrl}/api/v1/decisions/weekly-action-plan/`));
   }
 
   createWeeklyActionPlan(payload: any): Observable<any> {
-    return this.http.post(`${this.apiUrl}/api/v1/decisions/weekly-action-plan/`, payload);
+    return this.http.post(`${this.apiUrl}/api/v1/decisions/weekly-action-plan/`, payload).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   getDecisionDetail(decisionId: string): Observable<any> {
@@ -798,7 +866,9 @@ export class ApiService {
   }
 
   approveDecisionRevalidation(decisionId: string, note: string = ''): Observable<any> {
-    return this.http.post(`${this.apiUrl}/api/v1/decisions/${decisionId}/revalidation/`, { note });
+    return this.http.post(`${this.apiUrl}/api/v1/decisions/${decisionId}/revalidation/`, { note }).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   updateDecisionStatus(
@@ -809,7 +879,7 @@ export class ApiService {
       status, actor, notes,
       feedback_reason: feedback?.reason || '',
       feedback_note: feedback?.note || '',
-    });
+    }).pipe(tap(() => this.invalidateDecisionViews()));
   }
 
   getDecisionHistory(decisionId: string): Observable<any> {
@@ -831,7 +901,7 @@ export class ApiService {
       explanation,
       dataset_version: datasetVersion,
       assessment_run_id: assessmentRunId,
-    });
+    }).pipe(tap(() => this.invalidateDecisionViews()));
   }
 
   simulateDecision(payload: any): Observable<any> {
@@ -866,15 +936,21 @@ export class ApiService {
   }
 
   createActionPlan(payload: any): Observable<any> {
-    return this.http.post(`${this.apiUrl}/api/v1/action-plans/`, payload);
+    return this.http.post(`${this.apiUrl}/api/v1/action-plans/`, payload).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   updateActionPlanStatus(planId: string, status: string, notes: string = ''): Observable<any> {
-    return this.http.patch(`${this.apiUrl}/api/v1/action-plans/${planId}/status/`, { status, notes });
+    return this.http.patch(`${this.apiUrl}/api/v1/action-plans/${planId}/status/`, { status, notes }).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   recordActionPlanOutcome(planId: string, outcome: any): Observable<any> {
-    return this.http.patch(`${this.apiUrl}/api/v1/action-plans/${planId}/outcome/`, outcome);
+    return this.http.patch(`${this.apiUrl}/api/v1/action-plans/${planId}/outcome/`, outcome).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   getActionPlanHistory(planId: string): Observable<any> {
@@ -886,11 +962,15 @@ export class ApiService {
   }
 
   updateActionPlanTask(planId: string, taskId: number, payload: { status: string; note?: string; skipped_reason?: string }): Observable<any> {
-    return this.http.patch(`${this.apiUrl}/api/v1/action-plans/${planId}/tasks/${taskId}/`, payload);
+    return this.http.patch(`${this.apiUrl}/api/v1/action-plans/${planId}/tasks/${taskId}/`, payload).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   addActionPlanEvidence(planId: string, taskId: number, payload: { title: string; reference_url?: string; note?: string }): Observable<any> {
-    return this.http.post(`${this.apiUrl}/api/v1/action-plans/${planId}/tasks/${taskId}/evidence/`, payload);
+    return this.http.post(`${this.apiUrl}/api/v1/action-plans/${planId}/tasks/${taskId}/evidence/`, payload).pipe(
+      tap(() => this.invalidateDecisionViews()),
+    );
   }
 
   getPricingScenario(sku: string, channel: string, durationDays: number = 14, warehouseCode: string = ''): Observable<any> {
@@ -913,10 +993,14 @@ export class ApiService {
     });
   }
 
-  getProcurementPortfolio(horizonDays: number = 90, limit: number = 500): Observable<any> {
-    return this.http.get(`${this.apiUrl}/api/v1/procurement/portfolio/`, {
-      params: new HttpParams().set('horizon_days', horizonDays.toString()).set('limit', limit.toString()),
-    });
+  getProcurementPortfolio(horizonDays: number = 90, limit: number = 500, page: number = 1, pageSize: number = 25): Observable<any> {
+    return this.cachedView(`procurement:portfolio:${horizonDays}:${limit}:${page}:${pageSize}`, () => this.http.get(`${this.apiUrl}/api/v1/procurement/portfolio/`, {
+      params: new HttpParams()
+        .set('horizon_days', horizonDays.toString())
+        .set('limit', limit.toString())
+        .set('page', page.toString())
+        .set('page_size', pageSize.toString()),
+    }));
   }
 
   // ── Odoo operational data source ───────────────────────────────────

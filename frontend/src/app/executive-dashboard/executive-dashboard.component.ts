@@ -15,11 +15,10 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import * as echarts from 'echarts';
 import { ApiService } from '../api.service';
 import { DashboardStateService } from '../core/state/dashboard-state.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
-
-declare var echarts: any;
 
 export interface TopPrioritySku {
   sku: string;
@@ -584,7 +583,6 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
 
   initDonutChart(): void {
     if (!this.donutChartRef || !this.donutChartRef.nativeElement) return;
-    if (typeof echarts === 'undefined') return;
 
     if (this.donutChartInstance) {
       this.donutChartInstance.dispose();
@@ -654,7 +652,7 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
   }
 
   initPriorityChart(): void {
-    if (!this.priorityChartRef || !this.priorityChartRef.nativeElement || typeof echarts === 'undefined') return;
+    if (!this.priorityChartRef || !this.priorityChartRef.nativeElement) return;
 
     if (this.priorityChartInstance) {
       this.priorityChartInstance.dispose();
@@ -717,7 +715,7 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
   }
 
   initRiskCapitalChart(): void {
-    if (!this.riskCapitalChartRef || !this.riskCapitalChartRef.nativeElement || typeof echarts === 'undefined') return;
+    if (!this.riskCapitalChartRef || !this.riskCapitalChartRef.nativeElement) return;
 
     if (this.riskCapitalChartInstance) {
       this.riskCapitalChartInstance.dispose();

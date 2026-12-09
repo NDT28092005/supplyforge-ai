@@ -7,10 +7,23 @@ import { catchError } from 'rxjs/operators';
 import { FieldConfig } from '../field-config';
 import { ApiService } from '../api.service';
 import { IngestionStateService } from '../core/state/ingestion-state.service';
+import { ImportJobMonitorService } from '../core/state/import-job-monitor.service';
+import { ImportUpdateService } from '../core/state/import-update.service';
+import { WorkspaceViewCacheService } from '../core/state/workspace-view-cache.service';
 
 export interface ExtendedFieldConfig extends FieldConfig {
   required?: boolean;
 }
+
+type MappingState = {
+  kind: 'auto' | 'manual' | 'missing' | 'review';
+  detail?: string;
+};
+
+type HeaderCandidate = {
+  header: string;
+  score: number;
+};
 
 @Component({
   selector: 'app-data-mapping-confirm',
@@ -44,6 +57,7 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
   };
 
   userOverriddenKeys: Set<string> = new Set();
+  mappingStates: Record<string, MappingState> = {};
   isProcessing = false;
   processingError = '';
   private stateSub?: Subscription;
@@ -51,6 +65,9 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
   constructor(
     private apiService: ApiService,
     private ingestionState: IngestionStateService,
+    private importJobMonitor: ImportJobMonitorService,
+    private importUpdates: ImportUpdateService,
+    private viewCache: WorkspaceViewCacheService,
     private router: Router
   ) {}
 
@@ -85,15 +102,10 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
           const recoveredMapping = {
             headers: profile.headers,
             sampleData: profile.previewRows ? profile.previewRows[0] : null,
-            aiSuggestions: {
-              sku_column_index: profile.headers.indexOf(profile.skuColumnDetected),
-              record_date_column_index: profile.headers.indexOf(profile.dateColumnDetected),
-              confidence: 'High (Session Recovered)'
-            }
           };
           this.headers = profile.headers;
           this.sampleData = recoveredMapping.sampleData;
-          this.aiSuggestions = recoveredMapping.aiSuggestions;
+          this.aiSuggestions = null;
           this.ingestionState.setMappingData(recoveredMapping);
           this.detectMapping();
         }
@@ -115,59 +127,122 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['headers'] || changes['aiSuggestions']) {
+    if (changes['headers']) {
       this.detectMapping();
     }
   }
 
   detectMapping(): void {
-    if (this.headers && this.headers.length > 0) {
-      const suggestions = this.aiSuggestions || {};
+    if (!this.headers?.length) return;
 
-      if (suggestions.sku_column_index !== undefined && suggestions.sku_column_index !== null && suggestions.sku_column_index >= 0 && this.headers[suggestions.sku_column_index]) {
-        this.finalMapping['itemSku'] = this.headers[suggestions.sku_column_index];
+    // Import mapping is deliberately deterministic.  It must not vary with
+    // Gemini availability or an opaque model response.  We only fill a field
+    // when exactly one well-known header is a safe match; the selector remains
+    // the recovery path for unfamiliar merchant exports.
+    const usedHeaders = new Set<string>();
+    this.fields.forEach(field => {
+      if (this.userOverriddenKeys.has(field.key) && this.finalMapping[field.key]) {
+        usedHeaders.add(this.finalMapping[field.key]);
+      } else {
+        this.finalMapping[field.key] = '';
       }
-      if (suggestions.quantity_column_index !== undefined && suggestions.quantity_column_index !== null && suggestions.quantity_column_index >= 0 && this.headers[suggestions.quantity_column_index]) {
-        this.finalMapping['stock'] = this.headers[suggestions.quantity_column_index];
-      }
-      if (suggestions.selling_price_column_index !== undefined && suggestions.selling_price_column_index !== null && suggestions.selling_price_column_index >= 0 && this.headers[suggestions.selling_price_column_index]) {
-        this.finalMapping['price'] = this.headers[suggestions.selling_price_column_index];
-      }
-      if (suggestions.cost_price_column_index !== undefined && suggestions.cost_price_column_index !== null && suggestions.cost_price_column_index >= 0 && this.headers[suggestions.cost_price_column_index]) {
-        this.finalMapping['cost'] = this.headers[suggestions.cost_price_column_index];
-      }
-      if (suggestions.record_date_column_index !== undefined && suggestions.record_date_column_index !== null && suggestions.record_date_column_index >= 0 && this.headers[suggestions.record_date_column_index]) {
-        this.finalMapping['orderDate'] = this.headers[suggestions.record_date_column_index];
+    });
+
+    this.fields.forEach(field => {
+      if (this.userOverriddenKeys.has(field.key)) {
+        this.mappingStates[field.key] = { kind: 'manual' };
+        return;
       }
 
-      const findHeader = (regex: RegExp) => {
-        const matched = this.headers.find((h) => regex.test(h));
-        return matched || '';
-      };
+      const candidates = this.getCandidates(field.key).filter(candidate => !usedHeaders.has(candidate.header));
+      if (!candidates.length) {
+        this.mappingStates[field.key] = { kind: 'missing' };
+        return;
+      }
 
-      if (!this.finalMapping['productName']) {
-        this.finalMapping['productName'] = suggestions.product_name || findHeader(/product_name|item_name|product|name|tên|sản phẩm/i);
+      const [best, second] = candidates;
+      if (second && second.score === best.score) {
+        this.mappingStates[field.key] = {
+          kind: 'review',
+          detail: `Có nhiều cột phù hợp: ${candidates.filter(candidate => candidate.score === best.score).map(candidate => candidate.header).join(', ')}.`,
+        };
+        return;
       }
-      if (!this.finalMapping['itemSku']) {
-        this.finalMapping['itemSku'] = suggestions.item_sku || findHeader(/^sku$|item_sku|mã_sku|mã_sp|sku|mã|code/i);
-      }
-      if (!this.finalMapping['price']) {
-        this.finalMapping['price'] = suggestions.price || findHeader(/unit_price|selling_price|price|giá_bán|giá/i);
-      }
-      if (!this.finalMapping['cost']) {
-        this.finalMapping['cost'] = suggestions.cost || findHeader(/cost_price|cost|giá_vốn|vốn/i);
-      }
-      if (!this.finalMapping['stock']) {
-        this.finalMapping['stock'] = suggestions.stock || findHeader(/stock_on_hand|quantity|stock|số_lượng|tồn/i);
-      }
-      if (!this.finalMapping['orderDate']) {
-        this.finalMapping['orderDate'] = suggestions.date || findHeader(/order_date|record_date|order_time|date|ngày/i);
-      }
-    }
+
+      this.finalMapping[field.key] = best.header;
+      usedHeaders.add(best.header);
+      this.mappingStates[field.key] = { kind: 'auto' };
+    });
   }
 
   onFieldChange(fieldKey: string): void {
     this.userOverriddenKeys.add(fieldKey);
+    this.mappingStates[fieldKey] = { kind: 'manual' };
+  }
+
+  private getCandidates(fieldKey: string): HeaderCandidate[] {
+    return this.headers
+      .map(header => ({ header, score: this.getHeaderScore(header, fieldKey) }))
+      .filter(candidate => candidate.score >= 82 && this.isSampleCompatible(candidate.header, fieldKey))
+      .sort((left, right) => right.score - left.score || this.headers.indexOf(left.header) - this.headers.indexOf(right.header));
+  }
+
+  private getHeaderScore(header: string, fieldKey: string): number {
+    const normalizedHeader = this.normalizeHeader(header);
+    if (!normalizedHeader) return 0;
+    const headerTokens = new Set(normalizedHeader.split(' '));
+    let score = 0;
+
+    for (const alias of this.aliasesFor(fieldKey)) {
+      const normalizedAlias = this.normalizeHeader(alias);
+      if (normalizedHeader === normalizedAlias) {
+        score = Math.max(score, 100);
+        continue;
+      }
+      const aliasTokens = normalizedAlias.split(' ').filter(Boolean);
+      if (aliasTokens.length > 1 && aliasTokens.every(token => headerTokens.has(token))) {
+        score = Math.max(score, 90);
+      } else if (normalizedAlias.length >= 5 && normalizedHeader.includes(normalizedAlias)) {
+        score = Math.max(score, 82);
+      }
+    }
+    return score;
+  }
+
+  private aliasesFor(fieldKey: string): string[] {
+    const aliases: Record<string, string[]> = {
+      itemSku: ['sku', 'item sku', 'mã sku', 'mã sp', 'mã sản phẩm', 'mã hàng', 'mã mh', 'product id', 'product code', 'item id', 'item code', 'barcode', 'model id', 'model sku', 'seller sku'],
+      orderDate: ['order date', 'record date', 'date', 'ngày', 'ngày bán', 'ngày đặt', 'ngày đặt hàng', 'ngày giao dịch', 'ngày tạo đơn', 'ngày tạo', 'thời gian', 'created at', 'created date', 'transaction date', 'sale date', 'timestamp', 'order time'],
+      stock: ['quantity', 'qty', 'số lượng', 'sl', 'slbh', 'sl bán', 'số lượng bán', 'số lượng đặt', 'số lượng giao dịch', 'purchased quantity', 'purchased qty', 'quantity purchased', 'order quantity', 'stock quantity', 'stock qty', 'tồn', 'tồn kho', 'stock on hand', 'inventory quantity'],
+      productName: ['product name', 'item name', 'name', 'tên sản phẩm', 'tên sp', 'tên hàng', 'sản phẩm', 'title', 'model name'],
+      price: ['price', 'selling price', 'unit price', 'giá bán', 'giá niêm yết', 'sale price', 'discounted price', 'amount'],
+      cost: ['cost', 'cost price', 'giá vốn', 'giá nhập', 'vốn'],
+    };
+    return aliases[fieldKey] || [];
+  }
+
+  private normalizeHeader(value: string): string {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/đ/g, 'd')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  private isSampleCompatible(header: string, fieldKey: string): boolean {
+    const value = this.sampleValueForHeader(header).trim();
+    if (!value || fieldKey === 'itemSku' || !['orderDate', 'stock'].includes(fieldKey)) return true;
+    if (fieldKey === 'orderDate') {
+      return /^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})/.test(value);
+    }
+    return /^\s*\d+(?:[.,]\d+)?\s*$/.test(value.replace(/\s/g, ''));
+  }
+
+  private sampleValueForHeader(header: string): string {
+    const index = this.headers.indexOf(header);
+    return index >= 0 && index < this.sampleData.length ? String(this.sampleData[index] ?? '') : '';
   }
 
   getSampleValue(fieldKey: string): string | null {
@@ -191,13 +266,15 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
   }
 
   getMethodBadge(fieldKey: string): { label: string; class: string } {
-    if (this.userOverriddenKeys.has(fieldKey)) {
-      return { label: 'Tự chọn', class: 'bg-purple-50 text-purple-700 border-purple-200' };
-    }
-    const val = this.finalMapping[fieldKey];
-    if (!val) return { label: 'Chưa chọn', class: 'bg-rose-50 text-rose-700 border-rose-200' };
+    const state = this.mappingStates[fieldKey];
+    if (state?.kind === 'manual') return { label: 'Bạn đã chọn', class: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+    if (state?.kind === 'review') return { label: 'Cần kiểm tra', class: 'bg-amber-50 text-amber-800 border-amber-200' };
+    if (state?.kind === 'auto') return { label: 'Khớp tự động', class: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    return { label: 'Chưa chọn', class: 'bg-rose-50 text-rose-700 border-rose-200' };
+  }
 
-    return { label: 'Khớp tự động', class: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  getFieldGuidance(fieldKey: string): string {
+    return this.mappingStates[fieldKey]?.detail || '';
   }
 
   confirm(): void {
@@ -213,6 +290,44 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
       this.processingError = '';
       this.ingestionState.setProcessingBatch(true);
       this.ingestionState.setDatasetStatus('processing', 'Đang chuẩn hóa dữ liệu, kiểm tra trùng lặp và cập nhật báo cáo.');
+
+      // Bổ sung dữ liệu must retain the published dataset until the worker
+      // commits a fully valid replacement.  The user confirms the mapping in
+      // this same wizard, then returns to their previous tab instead of being
+      // forced into the monitoring page.
+      if (state.sessionType === 'INCREMENTAL' && activeSessionId) {
+        this.apiService.triggerDatasetProfiling(activeSessionId, this.finalMapping).subscribe({
+          next: (profileRes: any) => {
+            this.apiService.enqueueConfirmedImport(activeSessionId, this.finalMapping, 'INCREMENTAL').subscribe({
+              next: (job: any) => {
+                this.isProcessing = false;
+                this.ingestionState.setProcessingBatch(false);
+                if (profileRes?.profile) this.ingestionState.setProfileData(profileRes.profile);
+                this.ingestionState.queueBackgroundJob(
+                  job.jobId,
+                  activeSessionId,
+                  job.message || 'Dữ liệu đang được xử lý nền. Báo cáo hiện tại vẫn giữ nguyên.',
+                );
+                this.importUpdates.show({
+                  kind: 'queued',
+                  jobId: job.jobId,
+                  sessionId: activeSessionId,
+                  message: job.message || 'Dữ liệu đang được xử lý nền. Báo cáo hiện tại vẫn giữ nguyên.',
+                });
+                this.importJobMonitor.watch(job.jobId, activeSessionId);
+                this.router.navigateByUrl(state.returnRoute || '/app/dashboard');
+              },
+              error: (err: any) => {
+                this.handleProcessingError(err?.error?.error || 'Không thể bắt đầu nhập dữ liệu nền. Dữ liệu hiện tại chưa bị thay đổi.');
+              },
+            });
+          },
+          error: (err: any) => {
+            this.handleProcessingError(err?.error?.error || 'Không thể hoàn tất kiểm tra dữ liệu. Hãy xem lại tệp và ánh xạ cột.');
+          },
+        });
+        return;
+      }
 
       const onComplete = (profileRes: any, processRes?: any) => {
         if (!processRes || processRes.status === 'REJECT') {
@@ -237,6 +352,7 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
           temporal_range: proc.temporal_range ?? baseProfile.temporal_range ?? null
         };
         this.ingestionState.setProfileData(profileData);
+        this.viewCache.invalidateWorkspace(this.apiService.getCurrentWorkspaceId());
         this.ingestionState.setDatasetStatus('ready', 'Bộ dữ liệu đã sẵn sàng để phân tích.');
         this.router.navigate(['/app/import/profile', activeSessionId || 'default']);
       };

@@ -36,9 +36,13 @@ function isPublicRequest(url: string): boolean {
 }
 
 function apiBaseUrl(): string {
-  return (typeof window !== 'undefined' && (window as any).__SUPPLYFORGE_API_URL__)
-    || environment.apiUrl
-    || 'https://supplyforge-ai-backend.onrender.com';
+  // `environment.apiUrl === ''` deliberately keeps the browser on the
+  // frontend origin, where the local/release proxy owns the matching API.
+  const runtimeUrl = typeof window !== 'undefined'
+    ? (window as any).__SUPPLYFORGE_API_URL__
+    : undefined;
+  const configuredUrl = typeof runtimeUrl === 'string' ? runtimeUrl : environment.apiUrl;
+  return configuredUrl.replace(/\/+$/, '');
 }
 
 /** Adds the active tenant JWT to protected SupplyForge API requests. */

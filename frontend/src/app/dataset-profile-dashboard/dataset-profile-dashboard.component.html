@@ -17,6 +17,12 @@
       </p>
     </header>
 
+    <section *ngIf="sessionError" role="alert" class="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-sm text-rose-900 space-y-2">
+      <h2 class="font-bold">Lần nhập dữ liệu chưa hoàn tất</h2>
+      <p class="leading-relaxed">{{ sessionError }}</p>
+      <p class="text-xs text-rose-800">Dữ liệu đang hiển thị trên các báo cáo chưa bị thay đổi. Hãy kiểm tra lại tệp hoặc ánh xạ cột rồi thực hiện lại.</p>
+    </section>
+
     <div *ngIf="hasProfileData; else profileUnavailable" class="space-y-6 animate-fade-in">
 
       <!-- 1. Readiness Banner -->

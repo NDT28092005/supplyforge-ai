@@ -117,6 +117,9 @@ class TemporalShadowPrediction(models.Model):
     high_risk_probability = models.FloatField()
     raw_high_risk_probability = models.FloatField()
     class_probabilities_json = models.JSONField(default=dict, blank=True)
+    # Immutable uncertainty evidence captured beside the prediction rather than
+    # recalculated after the future outcome is known.
+    uncertainty_json = models.JSONField(default=dict, blank=True)
     feature_vector_json = models.JSONField(default=dict, blank=True)
     source_lineage_json = models.JSONField(default=dict, blank=True)
 

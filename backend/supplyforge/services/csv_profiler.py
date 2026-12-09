@@ -17,6 +17,7 @@ from io import TextIOWrapper
 from typing import Any, Dict, List, Optional, Tuple
 
 from django.conf import settings
+from supplyforge.services.column_mapping_rules import unique_header_index
 
 
 # ── Date format candidates (Vietnamese / ISO / common ecommerce) ──────
@@ -182,8 +183,11 @@ class StreamingCSVProfiler:
         result.headers = headers
         result.total_columns = len(headers)
 
-        date_col_idx = StreamingCSVProfiler._detect_column(headers, DATE_KEYWORDS)
-        sku_col_idx = StreamingCSVProfiler._detect_column(headers, SKU_KEYWORDS)
+        # Match the exact same Vietnamese/English aliases as the mapping
+        # screen.  A missing or ambiguous column is left unresolved for the
+        # merchant to choose, never guessed from its position or uniqueness.
+        date_col_idx = unique_header_index(headers, 'orderDate')
+        sku_col_idx = unique_header_index(headers, 'itemSku')
 
         if date_col_idx is not None:
             result.date_column_detected = headers[date_col_idx]
@@ -289,19 +293,6 @@ class StreamingCSVProfiler:
 
         # SKU count
         result.unique_sku_count = StreamingCSVProfiler._estimate_unique_count(sku_buckets_used)
-
-        # If no SKU column was detected by keyword, try heuristic:
-        # find the text column with the highest unique ratio
-        if sku_col_idx is None and row_count > 0:
-            best_col, best_name = StreamingCSVProfiler._heuristic_sku_column(
-                storage_path, encoding, delimiter, headers, row_count
-            )
-            if best_col is not None:
-                result.sku_column_detected = best_name
-                # Re-scan for unique count on that column
-                result.unique_sku_count = StreamingCSVProfiler._count_unique_column(
-                    storage_path, encoding, delimiter, best_col
-                )
 
         return result
 

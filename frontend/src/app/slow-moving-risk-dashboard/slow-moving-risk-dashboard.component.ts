@@ -90,6 +90,8 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
   drawerOpen: boolean = false;
   selectedSku: SkuRiskItem | null = null;
   showShapCalcModal: boolean = false;
+  temporalResearch: any = null;
+  temporalResearchLoading = false;
 
   items: SkuRiskItem[] = [];
   dataState: 'loading' | 'ready' | 'empty' | 'error' = 'loading';
@@ -174,21 +176,15 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
       ? {
           list: this.apiService.getOperationalRiskAssessments(this.selectedOdooConnectionId, params),
           summary: this.apiService.getOperationalRiskSummary(this.selectedOdooConnectionId),
-          quality: this.apiService.getSlowMovingQuality(`ODOO:${this.selectedOdooConnectionId}`).pipe(catchError(() => of(null))),
-          health: this.apiService.getSlowMovingAlertHealth(`ODOO:${this.selectedOdooConnectionId}`).pipe(catchError(() => of(null))),
         }
       : {
           list: this.apiService.getM3RiskAssessments(params),
           summary: this.apiService.getM3RiskSummary(),
-          quality: this.apiService.getSlowMovingQuality('CSV').pipe(catchError(() => of(null))),
-          health: this.apiService.getSlowMovingAlertHealth('CSV').pipe(catchError(() => of(null))),
         };
     forkJoin(requests).subscribe({
-      next: ({ list, summary, quality, health }: any) => {
+      next: ({ list, summary }: any) => {
         const res = list;
         this.sourceMetadata = summary?.source || res?.source || null;
-        this.qualityReport = quality || null;
-        this.alertHealth = health || null;
         this.riskSummary = {
           total_skus: Number(summary?.total_skus || 0),
           critical: Number(summary?.critical || 0),
@@ -219,12 +215,23 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
           this.dataState = 'ready';
         }
         this.tableLoading = false;
+        this.loadRiskTrustContext(this.sourceMode === 'ODOO' ? `ODOO:${this.selectedOdooConnectionId}` : 'CSV');
       },
       error: (err: any) => {
         this.dataState = 'error';
         this.tableLoading = false;
         this.loadError = err?.error?.detail || err?.error?.error || 'Không thể tải kết quả đánh giá rủi ro. Vui lòng thử lại.';
       }
+    });
+  }
+
+  private loadRiskTrustContext(source: string): void {
+    forkJoin({
+      quality: this.apiService.getSlowMovingQuality(source).pipe(catchError(() => of(null))),
+      health: this.apiService.getSlowMovingAlertHealth(source).pipe(catchError(() => of(null))),
+    }).subscribe(({ quality, health }) => {
+      this.qualityReport = quality || null;
+      this.alertHealth = health || null;
     });
   }
 
@@ -251,6 +258,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
     this.remediations = [];
     this.remediationsLoadedFor = '';
     this.showRemediationQueue = false;
+    this.temporalResearch = null;
     this.loadRealAssessments(true);
   }
 
@@ -291,6 +299,46 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
 
   get qualityCohorts(): any[] {
     return (this.qualityReport?.cohorts || []).slice(-4).reverse();
+  }
+
+  get temporalDiagnostics(): any {
+    return this.qualityReport?.model_diagnostics || null;
+  }
+
+  get temporalCandidate(): any {
+    return this.temporalDiagnostics?.candidate || null;
+  }
+
+  get temporalUncertainty(): any {
+    return this.temporalDiagnostics?.uncertainty || null;
+  }
+
+  get temporalEvidenceLabel(): string {
+    const state = this.temporalUncertainty?.state;
+    if (state === 'MATURED_EVIDENCE_AVAILABLE') return 'Đã có kết quả đối chiếu';
+    if (state === 'WITHHELD_INSUFFICIENT_EVIDENCE') return 'Chưa đủ kết quả để công bố';
+    if (state === 'NO_MATURE_UNCERTAINTY_EVIDENCE') return 'Đang chờ đủ 60 ngày';
+    return 'Chưa có dữ liệu kiểm chứng';
+  }
+
+  get temporalEvidenceDetail(): string {
+    if (!this.temporalCandidate?.available) {
+      // Candidate diagnostics are intended for operators and may contain a
+      // filesystem path or an implementation error.  They must not leak into
+      // the merchant-facing dashboard, where the only useful message is that
+      // this optional, read-only comparison has not been prepared yet.
+      return 'Chưa có kết quả tham khảo đã được kiểm tra để theo dõi. Việc xếp ưu tiên và các gợi ý xử lý hiện tại không bị ảnh hưởng.';
+    }
+    if (this.temporalUncertainty?.state === 'WITHHELD_INSUFFICIENT_EVIDENCE') {
+      return `Đã có ${this.temporalUncertainty?.matured_cohorts || 0}/${this.temporalUncertainty?.minimum_publishable_cohorts || 100} SKU đủ 60 ngày. Hệ thống chưa công bố chỉ số để tránh kết luận vội.`;
+    }
+    return 'Kết quả này chỉ để đối chiếu theo thời gian, không thay đổi mức ưu tiên hay đề xuất xử lý.';
+  }
+
+  temporalSignalLabel(status?: string): string {
+    if (status === 'MODEL_SIGNAL_AVAILABLE') return 'Có tín hiệu cần đối chiếu';
+    if (status === 'NO_DECISIVE_HIGH_RISK_SIGNAL') return 'Chưa có nhóm cần chú ý rõ ràng';
+    return 'Cần kiểm tra thêm dữ liệu';
   }
 
   formatQualityPercent(value: unknown): string {
@@ -685,12 +733,26 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
     this.selectedSku = item;
     this.selectedFeedbackReason = '';
     this.alertNote = '';
+    this.temporalResearch = null;
+    this.temporalResearchLoading = false;
     this.drawerOpen = true;
     this.dashboardState.setSelectedSkuId(item.sku);
     if (item.alertId) {
       this.apiService.getSlowMovingAlertPassport(item.alertId).pipe(catchError(() => of(null))).subscribe((response: any) => {
         if (this.selectedSku?.alertId === item.alertId && response?.passport) {
           this.selectedSku.alertPassport = response.passport;
+        }
+      });
+    }
+    if (this.sourceMode === 'CSV' && item.assessmentId) {
+      this.temporalResearchLoading = true;
+      this.apiService.getTemporalResearchEvidence(item.assessmentId).pipe(catchError(() => of({
+        status: 'NOT_CAPTURED',
+        message: 'Chưa tải được kết quả tham khảo cho SKU này.',
+      }))).subscribe((response: any) => {
+        if (this.selectedSku?.assessmentId === item.assessmentId) {
+          this.temporalResearch = response;
+          this.temporalResearchLoading = false;
         }
       });
     }

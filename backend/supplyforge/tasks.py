@@ -684,10 +684,24 @@ def _stage_mapping(job: BackgroundJob, context: dict) -> dict:
     headers = context.get('headers', [])
     sample_rows = context.get('sample_rows', [])
 
-    mapping = GeminiColumnMappingService.infer_column_mapping(headers, sample_rows)
-    session.column_mapping_json = mapping
+    # The browser has already asked the merchant to confirm the mapping before
+    # an incremental import enters the queue.  That explicit choice is the
+    # source of truth; use inference only for legacy/API clients which never
+    # supplied a direct mapping.
+    existing_mapping = session.column_mapping_json or {}
+    required_keys = ('itemSku', 'orderDate', 'stock')
+    has_confirmed_mapping = (
+        isinstance(existing_mapping, dict)
+        and all(isinstance(existing_mapping.get(key), str) and existing_mapping[key] in headers for key in required_keys)
+    )
+    mapping = existing_mapping if has_confirmed_mapping else GeminiColumnMappingService.infer_column_mapping(headers, sample_rows)
+    if not has_confirmed_mapping:
+        session.column_mapping_json = mapping
     session.status = 'MAPPING'
-    session.save(update_fields=['column_mapping_json', 'status', 'updated_at'])
+    update_fields = ['status', 'updated_at']
+    if not has_confirmed_mapping:
+        update_fields.insert(0, 'column_mapping_json')
+    session.save(update_fields=update_fields)
 
     context['mapping_rule'] = mapping
     _update_stage_progress(job, 'MAPPING', 100, 'COMPLETED', 50)
@@ -901,6 +915,10 @@ def _stage_finalize(job: BackgroundJob, context: dict) -> dict:
         'dataAsOf': context.get('data_as_of'),
         'reconciliation': context.get('lake_reconciliation'),
     }
+    # `_update_stage_progress` deliberately saves only progress fields.  Save
+    # the result before calling it so the completed-job API can show the same
+    # import totals the worker has just produced.
+    job.save(update_fields=['result_summary_json', 'updated_at'])
     _update_stage_progress(job, 'FINALIZING', 100, 'COMPLETED', 100)
     return context
 

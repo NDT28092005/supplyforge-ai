@@ -7,6 +7,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from supplyforge.models import IngestionSession, Workspace
+from supplyforge.services.ingestion import GeminiColumnMappingService
 from src.ingestion.column_mapper import ColumnMapper
 
 
@@ -49,3 +50,22 @@ class ColumnMapperTestCase(TestCase):
         self.assertEqual(result['mappingStatus'], 'BLOCKED')
         self.assertIsNotNone(result['blockingReason'])
         self.assertFalse(result['requiredFieldsCheck']['allPassed'])
+
+    def test_legacy_worker_mapping_uses_deterministic_vietnamese_aliases(self):
+        mapping = GeminiColumnMappingService.infer_column_mapping(
+            ['Mã hàng', 'Ngày bán', 'SL bán', 'Tên hàng'],
+            [['SKU-001', '14/05/2026', '2', 'Áo thun']],
+        )
+
+        self.assertEqual(mapping['source'], 'deterministic_rules')
+        self.assertEqual(mapping['item_sku'], 'Mã hàng')
+        self.assertEqual(mapping['date'], 'Ngày bán')
+        self.assertEqual(mapping['stock'], 'SL bán')
+
+    def test_legacy_worker_mapping_leaves_ambiguous_sku_unselected(self):
+        mapping = GeminiColumnMappingService.infer_column_mapping(
+            ['Mã hàng', 'Mã sản phẩm', 'Ngày bán', 'SL bán'],
+            [],
+        )
+
+        self.assertIsNone(mapping['item_sku'])

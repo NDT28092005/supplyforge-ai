@@ -46,6 +46,7 @@ class TemporalCandidateStatus:
     model_version: str | None = None
     serving_state: str | None = None
     calibrated: bool = False
+    uncertainty_ready: bool = False
 
 
 def _sha256(path: Path) -> str:
@@ -60,7 +61,7 @@ class TemporalCandidateModelService:
     """Load a separately promoted temporal candidate without silent fallback."""
 
     _cache_lock = threading.Lock()
-    _cache: dict[str, tuple[tuple[int, ...], dict[str, Any], Any, Any]] = {}
+    _cache: dict[str, tuple[tuple[int, ...], dict[str, Any], Any, Any, dict[str, Any] | None]] = {}
 
     def __init__(self, manifest_path: Path | None = None):
         configured_path = os.environ.get("TEMPORAL_DEMAND_MODEL_MANIFEST")
@@ -70,6 +71,7 @@ class TemporalCandidateModelService:
         self._manifest: dict[str, Any] | None = None
         self._model: Any | None = None
         self._calibrator: Any | None = None
+        self._conformal: dict[str, Any] | None = None
 
     def status(self) -> TemporalCandidateStatus:
         try:
@@ -87,6 +89,7 @@ class TemporalCandidateModelService:
             model_version=serving.get("model_version"),
             serving_state=serving.get("state"),
             calibrated=self._calibrator is not None,
+            uncertainty_ready=self._conformal is not None,
         )
 
     def _load(self) -> None:
@@ -99,7 +102,7 @@ class TemporalCandidateModelService:
         cache_key = str(self.manifest_path.resolve())
         manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
         artifact_stats: list[int] = []
-        for artifact_name in ("model", "high_risk_calibrator"):
+        for artifact_name in ("model", "high_risk_calibrator", "conformal_prediction_set"):
             artifact_meta = (manifest.get("artifacts") or {}).get(artifact_name) or {}
             artifact_path = self.manifest_path.parent / str(artifact_meta.get("path", ""))
             try:
@@ -114,11 +117,18 @@ class TemporalCandidateModelService:
             artifact_stats.extend((parity_stat.st_mtime_ns, parity_stat.st_size))
         except OSError:
             artifact_stats.extend((-1, -1))
+        uncertainty_contract_meta = ((manifest.get("uncertainty") or {}).get("contract") or {})
+        uncertainty_contract_path = self.manifest_path.parent / str(uncertainty_contract_meta.get("path", ""))
+        try:
+            uncertainty_contract_stat = uncertainty_contract_path.stat()
+            artifact_stats.extend((uncertainty_contract_stat.st_mtime_ns, uncertainty_contract_stat.st_size))
+        except OSError:
+            artifact_stats.extend((-1, -1))
         signature = (stat.st_mtime_ns, stat.st_size, *artifact_stats)
         with self._cache_lock:
             cached = self._cache.get(cache_key)
             if cached and cached[0] == signature:
-                self._manifest, self._model, self._calibrator = cached[1:]
+                self._manifest, self._model, self._calibrator, self._conformal = cached[1:]
                 self._validate_active_promotion(self._manifest)
                 return
         serving = manifest.get("serving") or {}
@@ -133,6 +143,8 @@ class TemporalCandidateModelService:
                     "ACTIVE serving requires a Ground Truth contract approved through the governance process."
                 )
             self._validate_active_promotion(manifest)
+        if serving.get("research_only") and serving.get("state") != "SHADOW":
+            raise TemporalCandidateUnavailable("This research candidate may only operate in SHADOW mode.")
         if not serving.get("runtime_feature_parity_verified"):
             raise TemporalCandidateUnavailable(
                 "Runtime feature parity has not been verified for this candidate."
@@ -245,11 +257,45 @@ class TemporalCandidateModelService:
                 calibrator = pickle.load(handle)
             if not hasattr(calibrator, "transform"):
                 raise TemporalCandidateUnavailable("Candidate calibration artifact has no transform() method.")
+        conformal = None
+        if serving.get("research_only"):
+            conformal_meta = artifacts.get("conformal_prediction_set") or {}
+            conformal_path = self.manifest_path.parent / str(conformal_meta.get("path", ""))
+            if not conformal_path.is_file() or conformal_meta.get("sha256") != _sha256(conformal_path):
+                raise TemporalCandidateUnavailable("Research candidate conformal evidence is missing or changed.")
+            try:
+                conformal = json.loads(conformal_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                raise TemporalCandidateUnavailable("Research candidate conformal evidence is invalid.") from exc
+            if (
+                conformal.get("schema_version") != "temporal-demand-uncertainty-v1"
+                or conformal.get("method") != "split_conformal_multiclass"
+                or conformal.get("class_order") != list(RISK_CLASSES)
+            ):
+                raise TemporalCandidateUnavailable("Research candidate conformal evidence has an invalid schema.")
+            try:
+                q_hat = float(conformal["q_hat"])
+                coverage = float(conformal["target_coverage"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise TemporalCandidateUnavailable("Research candidate conformal evidence has invalid values.") from exc
+            if not 0 <= q_hat <= 1 or not 0 < coverage < 1:
+                raise TemporalCandidateUnavailable("Research candidate conformal values are outside their valid range.")
+            uncertainty = manifest.get("uncertainty") or {}
+            uncertainty_contract = uncertainty.get("contract") or {}
+            contract_path = self.manifest_path.parent / str(uncertainty_contract.get("path", ""))
+            if (
+                uncertainty.get("research_only") is not True
+                or uncertainty_contract.get("schema_version") != "temporal-demand-uncertainty-v1"
+                or not contract_path.is_file()
+                or uncertainty_contract.get("sha256") != _sha256(contract_path)
+            ):
+                raise TemporalCandidateUnavailable("Research candidate uncertainty contract is missing or changed.")
         self._manifest = manifest
         self._model = model
         self._calibrator = calibrator
+        self._conformal = conformal
         with self._cache_lock:
-            self._cache[cache_key] = (signature, manifest, model, calibrator)
+            self._cache[cache_key] = (signature, manifest, model, calibrator, conformal)
 
     @staticmethod
     def _validate_active_promotion(manifest: dict[str, Any] | None) -> None:
@@ -317,6 +363,28 @@ class TemporalCandidateModelService:
         if self._calibrator is not None:
             high_risk_probability = float(self._calibrator.transform([raw_high_risk])[0])
         class_code = int(probabilities.argmax(axis=1)[0])
+        uncertainty = None
+        if self._conformal is not None:
+            threshold = 1.0 - float(self._conformal["q_hat"])
+            prediction_set = [
+                label for index, label in enumerate(RISK_CLASSES)
+                if float(probabilities[0, index]) + 1e-12 >= threshold
+            ]
+            if not prediction_set:
+                prediction_set = [RISK_CLASSES[class_code]]
+            if len(prediction_set) > 1:
+                uncertainty_status = "REVIEW_REQUIRED"
+            elif prediction_set[0] in {"CRITICAL", "HIGH_RISK"}:
+                uncertainty_status = "MODEL_SIGNAL_AVAILABLE"
+            else:
+                uncertainty_status = "NO_DECISIVE_HIGH_RISK_SIGNAL"
+            uncertainty = {
+                "method": self._conformal["method"],
+                "target_coverage": float(self._conformal["target_coverage"]),
+                "q_hat": float(self._conformal["q_hat"]),
+                "prediction_set": prediction_set,
+                "status": uncertainty_status,
+            }
         ground_truth = self._manifest.get("ground_truth") or {}
         ground_truth_contract = ground_truth.get("contract") or {}
         operating_mode = self._manifest.get("operating_mode") or {}
@@ -339,6 +407,7 @@ class TemporalCandidateModelService:
             "ground_truth_status": ground_truth_contract.get("status", ""),
             "ground_truth_thresholds": thresholds,
             "operating_mode": operating_selection.get("mode", "balanced"),
+            "uncertainty": uncertainty,
             "decision_cutoff": snapshot.decision_cutoff.isoformat(),
             "feature_values": snapshot.values,
             "data_provenance": {

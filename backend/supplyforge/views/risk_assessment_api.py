@@ -16,7 +16,7 @@ from supplyforge.models import (
     DatasetVersion, IngestionSession, SlowMovingAssessmentRun,
     SlowMovingAlertFeedback, SlowMovingAlertState, SlowMovingDispositionEvent,
     SlowMovingRiskAssessment, SlowMovingSkuContext, SlowMovingAlertPassport,
-    SlowMovingAlertAttentionEvent, SlowMovingFeedbackRemediation,
+    SlowMovingAlertAttentionEvent, SlowMovingFeedbackRemediation, SlowMovingOutcomeCohort,
 )
 from supplyforge.metrics import record_risk_assessment, update_high_risk_sku_gauge
 from supplyforge.services.risk_score_contract import build_risk_score_contract
@@ -1159,6 +1159,56 @@ def get_slow_moving_alert_health(request):
     return Response(SlowMovingAlertHealthService.report(
         workspace_id=workspace_id, source_key=source_key,
     ))
+
+
+@api_view(['GET'])
+def get_temporal_research_evidence(request, id):
+    """Return saved SHADOW evidence for one CSV assessment without inferring live."""
+    assessment = _risk_queryset_for_request(request).select_related('assessment_run').filter(id=id).first()
+    if not assessment:
+        return Response({'error': 'Không tìm thấy đánh giá rủi ro.'}, status=status.HTTP_404_NOT_FOUND)
+    cohort = SlowMovingOutcomeCohort.objects.filter(assessment_id=assessment.id).first()
+    if not cohort:
+        return Response({
+            'status': 'NOT_CAPTURED',
+            'message': 'Mô hình nghiên cứu chưa ghi nhận bằng chứng cho lần đánh giá này.',
+            'research_only': True,
+        })
+    if cohort.source_type != SlowMovingAssessmentRun.SOURCE_CSV:
+        return Response({
+            'status': 'NOT_APPLICABLE',
+            'message': 'Mô hình nghiên cứu theo thời gian hiện chỉ áp dụng cho nguồn CSV đã kiểm chứng.',
+            'research_only': True,
+        })
+    diagnostic = cohort.model_diagnostic_json if isinstance(cohort.model_diagnostic_json, dict) else {}
+    if diagnostic.get('status') != 'RECORDED':
+        return Response({
+            'status': 'NOT_CAPTURED',
+            'message': 'Mô hình nghiên cứu chưa có kết quả hợp lệ cho SKU này.',
+            'research_only': True,
+        })
+    return Response({
+        'status': 'RECORDED',
+        'research_only': True,
+        'message': 'Kết quả này chỉ để kiểm chứng nghiên cứu, không thay đổi mức ưu tiên xử lý.',
+        'model': {
+            'name': diagnostic.get('model_name'),
+            'version': diagnostic.get('model_version'),
+            'serving_state': diagnostic.get('serving_state'),
+            'feature_schema_version': diagnostic.get('feature_schema_version'),
+            'ground_truth_schema_version': diagnostic.get('ground_truth_schema_version'),
+            'ground_truth_status': diagnostic.get('ground_truth_status'),
+        },
+        'prediction': {
+            'risk_class': diagnostic.get('predicted_risk_class'),
+            'uncertainty': diagnostic.get('uncertainty'),
+        },
+        'cohort': {
+            'decision_cutoff': cohort.decision_cutoff.isoformat(),
+            'outcome_observation_ends_at': cohort.outcome_60_ends_at.isoformat(),
+            'outcome_status': cohort.status,
+        },
+    })
 
 
 @api_view(['GET'])

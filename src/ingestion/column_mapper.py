@@ -1,10 +1,9 @@
 """
 Automatic Column Mapping Engine — Module 01 Data Ingestion (TASK 03)
 ======================================================================
-Multi-strategy detection pipeline:
+Deterministic detection pipeline:
   Level 1: Exact / Alias Dictionary Matching
   Level 2: Fuzzy String Similarity Matching
-  Level 3: Gemini Semantic LLM Mapping
 + Context-Aware Verification via Sample Values
 + Required Field Validation & Audit Logging to reports/column_mapping.json
 """
@@ -80,11 +79,13 @@ class ColumnMapper:
         ],
         'date': [
             'date', 'order_date', 'orderdate', 'record_date', 'time', 'ngay', 'ngày',
-            'ngày bán', 'ngày đặt hàng', 'ngày phát sinh', 'created_at', 'timestamp', 'thời gian'
+            'ngày bán', 'ngày đặt', 'ngày đặt hàng', 'ngày giao dịch', 'ngày tạo đơn',
+            'ngày phát sinh', 'created_at', 'timestamp', 'thời gian'
         ],
         'quantity': [
             'quantity', 'qty', 'stock', 'so_luong', 'số lượng', 'sl', 'slb', 'slbh',
-            'qty_sold', 'model_quantity_purchased', 'purchased_qty', 'tồn', 'tồn kho'
+            'sl bán', 'số lượng bán', 'qty_sold', 'model_quantity_purchased',
+            'purchased_qty', 'tồn', 'tồn kho'
         ],
         'product_name': [
             'product_name', 'productname', 'item_name', 'name', 'tên sản phẩm', 'tên sp',
@@ -188,26 +189,9 @@ class ColumnMapper:
                     mapped_canonical_fields.add(mapping_item['canonical_field'])
                 continue
 
-            # ── Level 3: Gemini Semantic LLM Mapping ──────────────────
-            l3_canonical, l3_score, l3_reason = self._match_level3_gemini(clean_col, samples)
-            if l3_canonical:
-                status_val = 'AUTO_ACCEPTED' if l3_score >= 0.90 else 'NEEDS_REVIEW'
-                mapping_item = {
-                    'source_column': clean_col,
-                    'canonical_field': l3_canonical,
-                    'method': 'semantic_llm',
-                    'confidence': round(l3_score, 2),
-                    'status': status_val,
-                    'user_override': False,
-                    'reasoning': l3_reason or 'Phân tích ngữ nghĩa bằng Trí tuệ nhân tạo (Gemini AI)',
-                }
-                mapping_item = self._verify_context(mapping_item, samples)
-                column_mappings.append(mapping_item)
-                if mapping_item['canonical_field']:
-                    mapped_canonical_fields.add(mapping_item['canonical_field'])
-                continue
-
-            # ── Unresolved Column ─────────────────────────────────────
+            # Do not call an external LLM here. Import mapping must be
+            # repeatable and a column that is not confidently recognised must
+            # be selected by the merchant rather than guessed.
             column_mappings.append({
                 'source_column': clean_col,
                 'canonical_field': None,
@@ -287,65 +271,14 @@ class ColumnMapper:
 
         return (best_canonical, best_ratio) if best_ratio >= 0.70 else (None, 0.0)
 
-    # ── Helper Level 3: Gemini Semantic Mapping ───────────────────────
-
+    # Kept as a compatibility hook for callers which referenced this helper.
+    # It intentionally performs no network call while deterministic mapping is
+    # the active import contract.
     def _match_level3_gemini(
         self, col: str, samples: List[str]
     ) -> Tuple[Optional[str], float, str]:
-        api_key = getattr(settings, 'SUPPLYFORGE', {}).get('gemini', {}).get('api_key', '')
-        if not api_key:
-            return None, 0.0, 'No Gemini API Key available'
-
-        model = getattr(settings, 'SUPPLYFORGE', {}).get('gemini', {}).get('model', 'gemini-1.5-flash')
-        base_url = getattr(settings, 'SUPPLYFORGE', {}).get('gemini', {}).get('base_url', 'https://generativelanguage.googleapis.com')
-
-        prompt = f"""Bạn là chuyên gia dữ liệu E-commerce. Hãy xác định cột dữ liệu sau đây tương ứng với trường chuẩn nào trong danh sách:
-Danh sách các trường chuẩn (canonical fields):
-- sku: Mã SKU / Product ID
-- date: Ngày giao dịch / ngày bán
-- quantity: Số lượng bán / tồn kho
-- product_name: Tên sản phẩm
-- price: Giá bán
-- cost: Giá vốn
-- category: Ngành hàng
-- brand: Thương hiệu
-- order_id: Mã đơn hàng
-
-Tên cột cần phân tích: "{col}"
-Các giá trị mẫu từ cột này: {json.dumps(samples[:5], ensure_ascii=False)}
-
-Hãy trả về DUY NHẤT một JSON object định dạng:
-{{
-  "canonical_field": "tên_trường_chuẩn_hoặc_null",
-  "confidence": 0.85,
-  "reasoning": "Giải thích lý do nhận diện ngắn gọn bằng tiếng Việt"
-}}"""
-
-        try:
-            payload = {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"response_mime_type": "application/json", "temperature": 0.1}
-            }
-            url = f"{base_url}/v1beta/models/{model}:generateContent?key={api_key}"
-            headers_http = {"Content-Type": "application/json"}
-
-            resp = requests.post(url, json=payload, headers=headers_http, timeout=15)
-            if resp.status_code == 200:
-                res_data = resp.json()
-                if "candidates" in res_data:
-                    text_content = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                    json_match = re.search(r'\{.*\}', text_content, re.DOTALL)
-                    if json_match:
-                        parsed = json.loads(json_match.group(0))
-                        field = parsed.get("canonical_field")
-                        conf = float(parsed.get("confidence", 0.8))
-                        reason = parsed.get("reasoning", "Semantic matching via Gemini AI")
-                        if field in self.CANONICAL_SCHEMA:
-                            return field, conf, reason
-        except Exception as e:
-            pass
-
-        return None, 0.0, 'Gemini call unfulfilled'
+        del col, samples
+        return None, 0.0, 'Suy luận AI đang tắt; cần xác nhận thủ công.'
 
     # ── Helper: Context Verification with Sample Values ───────────────
 

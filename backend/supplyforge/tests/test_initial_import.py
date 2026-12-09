@@ -41,3 +41,30 @@ class InitialImportTestCase(TestCase):
         self.assertEqual(products.count(), 1)
         self.assertEqual(products.first().item_sku, "SKU-100")
         self.assertEqual(orders.count(), 1)
+
+    def test_confirmed_vietnamese_mapping_imports_common_merchant_headers(self):
+        """Headers such as Mã hàng / Ngày bán / SL bán are a valid import."""
+        csv_content = (
+            "Mã hàng,Ngày bán,SL bán,Tên hàng,Giá bán\n"
+            "AO-001,14/05/2026,2,Áo thun,199000\n"
+        )
+        result = DynamicFileImportService.process_batch_import(
+            io.BytesIO(csv_content.encode('utf-8')),
+            {
+                'itemSku': 'Mã hàng',
+                'orderDate': 'Ngày bán',
+                'stock': 'SL bán',
+                'productName': 'Tên hàng',
+                'price': 'Giá bán',
+            },
+            'user_vietnamese_mapping_test',
+            session_type='INITIAL',
+            force_reset=True,
+        )
+
+        self.assertEqual(result['status'], 'DATA_READY')
+        self.assertEqual(result['rows_valid'], 1)
+        self.assertEqual(
+            Product.objects.get(user_id='user_vietnamese_mapping_test').item_sku,
+            'AO-001',
+        )

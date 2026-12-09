@@ -1,4 +1,4 @@
-<main class="min-h-screen bg-slate-50/50 flex flex-col justify-center px-6 md:px-16 lg:px-24 py-10">
+<main class="min-h-screen bg-slate-50/50 flex flex-col justify-center px-6 md:px-16 lg:px-24 py-10 font-sans">
   <section class="max-w-4xl mx-auto w-full space-y-8 animate-fade-in" aria-labelledby="mapping-heading">
     <!-- Header -->
     <header class="bg-white border border-slate-200/80 p-7 sm:p-9 rounded-3xl shadow-xs space-y-3">
@@ -12,23 +12,23 @@
         Khớp các trường thông tin bán hàng
       </h1>
       <p class="text-slate-600 text-sm sm:text-base font-sans font-medium max-w-xl leading-relaxed">
-        Hệ thống đã tự động liên kết tên cột trong file của bạn với các thông tin chuẩn. Vui lòng kiểm tra lại và điều
-        chỉnh nếu cần.
+        Hệ thống nhận diện các tên cột phổ biến bằng quy tắc cố định. Hãy kiểm tra mẫu dữ liệu và chọn lại nếu tệp của
+        bạn dùng tên cột khác.
       </p>
     </header>
 
     <!-- Required Fields Validation Warning Banner (If BLOCKED) -->
-    <div *ngIf="isBlocked()" class="bg-rose-50 border border-rose-200 rounded-3xl p-6 space-y-2 text-rose-900">
+    <div *ngIf="isBlocked()" role="alert" class="bg-rose-50 border border-rose-200 rounded-3xl p-6 space-y-2 text-rose-900">
       <div class="flex items-center gap-2 font-bold text-rose-700 text-sm">
         <svg class="w-5 h-5 stroke-current" fill="none" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
           </path>
         </svg>
-        <span>CHƯA ĐỦ THÔNG TIN BẮT BUỘC</span>
+        <span>Cần xác nhận các thông tin bắt buộc</span>
       </div>
       <p class="text-xs text-rose-800 font-medium leading-relaxed">
-        Để hệ thống tính toán được tồn kho và rủi ro, vui lòng chọn cột tương ứng cho các trường:
+        Để hệ thống tính toán được tồn kho và rủi ro, vui lòng chọn cột tương ứng cho:
         <strong class="text-rose-900 font-bold">{{ getMissingRequiredFields().join(', ') }}</strong>.
       </p>
     </div>
@@ -42,7 +42,7 @@
     <!-- Form mapping card -->
     <div class="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xs">
       <div
-        class="flex items-center justify-between text-xs font-sans text-slate-500 font-bold uppercase tracking-wider pb-4 border-b border-slate-100">
+        class="flex items-center justify-between text-xs text-slate-500 font-semibold pb-4 border-b border-slate-100">
         <div class="flex items-center gap-2.5">
           <span>Danh sách trường thông tin</span>
         </div>
@@ -60,23 +60,27 @@
               <h2 class="text-sm font-bold text-slate-900">{{ field.label }}</h2>
               <span *ngIf="field.required" class="text-rose-600 font-bold text-xs" title="Trường bắt buộc">*</span>
               <span [class]="getMethodBadge(field.key).class"
-                class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border font-mono">
+                class="text-[10px] font-semibold px-2 py-0.5 rounded-lg border">
                 {{ getMethodBadge(field.key).label }}
               </span>
             </div>
             <p class="text-xs text-slate-500 font-medium">{{ field.desc }}</p>
+            <p *ngIf="getFieldGuidance(field.key)" class="text-xs text-amber-800 leading-relaxed">
+              {{ getFieldGuidance(field.key) }} Hãy chọn một cột bên phải.
+            </p>
           </div>
 
           <div class="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto">
             <!-- Sample preview value from CSV -->
-            <span *ngIf="sampleData" class="text-xs font-mono text-slate-400 max-w-[150px] truncate"
+            <span *ngIf="sampleData" class="text-xs text-slate-500 max-w-[150px] truncate mapping-sample-value"
               [title]="'Mẫu: ' + getSampleValue(field.key)">
               Mẫu: {{ getSampleValue(field.key) || '—' }}
             </span>
             <!-- Column selector select box -->
-            <select [(ngModel)]="finalMapping[field.key]" (ngModelChange)="onFieldChange(field.key)"
+            <label class="sr-only" [attr.for]="'mapping-' + field.key">Cột cho {{ field.label }}</label>
+            <select [id]="'mapping-' + field.key" [attr.aria-label]="'Cột cho ' + field.label" [(ngModel)]="finalMapping[field.key]" (ngModelChange)="onFieldChange(field.key)"
               class="bg-white border border-slate-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs font-medium outline-none focus:border-indigo-500 shadow-xs cursor-pointer min-w-[200px]">
-              <option value="">-- Bỏ qua trường này --</option>
+              <option value="">-- Chưa chọn cột --</option>
               <option *ngFor="let h of headers" [value]="h">{{ h }}</option>
             </select>
           </div>
@@ -94,7 +98,7 @@
             Đã chọn đủ các trường thông tin bắt buộc
           </span>
           <span *ngIf="isBlocked()" class="text-rose-600 font-bold">
-            ⚠ Cần chọn đủ: Mã SKU, Ngày bán hàng, Số lượng
+            Cần chọn đủ: Mã SKU, Ngày giao dịch, Số lượng
           </span>
         </div>
 

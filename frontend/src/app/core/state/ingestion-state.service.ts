@@ -7,12 +7,15 @@ export type DatasetLifecycleStatus =
   | 'uploading'
   | 'profiling'
   | 'processing'
+  | 'queued'
   | 'ready'
   | 'error';
 
 export interface IngestionState {
   uploadFile: File | null;
   activeSessionId: string;
+  activeJobId: string;
+  returnRoute: string;
   mappingData: any | null;
   datasetProfileData: any | null;
   uploadErrorMessage: string;
@@ -25,6 +28,8 @@ export interface IngestionState {
 const initialState: IngestionState = {
   uploadFile: null,
   activeSessionId: '',
+  activeJobId: '',
+  returnRoute: '/app/dashboard',
   mappingData: null,
   datasetProfileData: null,
   uploadErrorMessage: '',
@@ -50,6 +55,9 @@ function getPersistedState(): IngestionState {
       return {
         ...initialState,
         activeSessionId: parsed.activeSessionId || '',
+        activeJobId: parsed.activeJobId || '',
+        returnRoute: typeof parsed.returnRoute === 'string' && parsed.returnRoute.startsWith('/app/')
+          ? parsed.returnRoute : '/app/dashboard',
         mappingData: parsed.mappingData || null,
         datasetProfileData: parsed.datasetProfileData || null,
         sessionType: parsed.sessionType === 'INCREMENTAL' ? 'INCREMENTAL' : 'INITIAL',
@@ -83,6 +91,8 @@ export class IngestionStateService {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
         activeSessionId: newState.activeSessionId,
+        activeJobId: newState.activeJobId,
+        returnRoute: newState.returnRoute,
         mappingData: newState.mappingData,
         datasetProfileData: newState.datasetProfileData,
         sessionType: newState.sessionType,
@@ -99,6 +109,47 @@ export class IngestionStateService {
 
   setSessionId(sessionId: string) {
     this.persist({ ...this.state, activeSessionId: sessionId });
+  }
+
+  setReturnRoute(returnRoute: string) {
+    this.persist({
+      ...this.state,
+      returnRoute: returnRoute.startsWith('/app/') ? returnRoute : '/app/dashboard',
+    });
+  }
+
+  queueBackgroundJob(jobId: string, sessionId: string, message = 'Dữ liệu đang được xử lý nền.') {
+    this.persist({
+      ...this.state,
+      activeSessionId: sessionId || this.state.activeSessionId,
+      activeJobId: jobId,
+      datasetStatus: 'queued',
+      datasetStatusMessage: message,
+      uploadErrorMessage: '',
+      isProcessingBatch: false,
+    });
+  }
+
+  completeBackgroundJob(message = 'Dữ liệu đã cập nhật.') {
+    this.persist({
+      ...this.state,
+      activeJobId: '',
+      datasetStatus: 'ready',
+      datasetStatusMessage: message,
+      uploadErrorMessage: '',
+      isProcessingBatch: false,
+    });
+  }
+
+  failBackgroundJob(message: string) {
+    this.persist({
+      ...this.state,
+      activeJobId: '',
+      datasetStatus: 'error',
+      datasetStatusMessage: message,
+      uploadErrorMessage: message,
+      isProcessingBatch: false,
+    });
   }
 
   setMappingData(mappingData: any) {

@@ -4,7 +4,12 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from supplyforge.ml.temporal_benchmark import GROUND_TRUTH_CONTRACT_PATH, PROJECT_ROOT, main
+from supplyforge.ml.temporal_benchmark import (
+    GROUND_TRUTH_CONTRACT_PATH,
+    PROJECT_ROOT,
+    UNCERTAINTY_CONTRACT_PATH,
+    main,
+)
 from supplyforge.ml.temporal_operating_mode import OPERATING_MODE_POLICY_PATH
 
 
@@ -45,6 +50,12 @@ class Command(BaseCommand):
             default="balanced",
             help="Declared operating mode from the selection policy.",
         )
+        parser.add_argument(
+            "--uncertainty-contract",
+            type=Path,
+            default=UNCERTAINTY_CONTRACT_PATH,
+            help="Versioned split-conformal uncertainty contract for research-only SHADOW evidence.",
+        )
 
     def handle(self, *args, **options):
         source = options["source"].resolve()
@@ -65,6 +76,7 @@ class Command(BaseCommand):
                 "--ground-truth-contract", str(ground_truth_contract),
                 "--operating-mode-policy", str(options["operating_mode_policy"].resolve()),
                 "--operating-mode", str(options["operating_mode"]),
+                "--uncertainty-contract", str(options["uncertainty_contract"].resolve()),
             ]
         )
         if exit_code:

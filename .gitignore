@@ -50,6 +50,7 @@ notebooks/env/
 !/docs/
 /docs/*
 !/docs/erp-odoo-integration.md
+!/docs/huong-a-temporal-shadow-e2e.md
 /data/
 /backend/data/
 /scripts/
@@ -61,6 +62,8 @@ notebooks/env/
 /reports_NCKH/
 /backend/reports/
 frontend/.angular/
+frontend/playwright-report/
+frontend/test-results/
 backend/uploads/
 uploads/
 *.csv

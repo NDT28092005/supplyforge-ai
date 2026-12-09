@@ -106,6 +106,7 @@ class TemporalShadowMonitoringService:
                     prediction.get("raw_high_risk_probability"), "raw_high_risk_probability"
                 ),
                 "class_probabilities_json": {key: float(value) for key, value in class_probabilities.items()},
+                "uncertainty_json": dict(prediction.get("uncertainty") or {}),
                 "feature_vector_json": {key: float(value) for key, value in feature_values.items()},
                 "source_lineage_json": {
                     "source": (prediction.get("data_provenance") or {}).get("source"),
@@ -217,6 +218,28 @@ class TemporalShadowMonitoringService:
         top_k = max(1, ceil(len(rows) * cls.RANKING_FRACTION))
         top_rows = sorted(rows, key=lambda row: (-float(row.high_risk_probability), row.canonical_sku))[:top_k]
         top_true_positive = sum(row.actual_risk_class in HIGH_RISK_CLASSES for row in top_rows)
+        conformal_rows = [
+            row for row in rows
+            if isinstance(row.uncertainty_json, dict)
+            and isinstance(row.uncertainty_json.get("prediction_set"), list)
+            and row.uncertainty_json.get("prediction_set")
+        ]
+        conformal_metrics: dict[str, Any] = {
+            "conformal_evaluated_skus": 0,
+            "conformal_empirical_coverage": None,
+            "conformal_mean_set_size": None,
+            "conformal_ambiguous_set_share": None,
+        }
+        if conformal_rows:
+            sets = [list(row.uncertainty_json["prediction_set"]) for row in conformal_rows]
+            covered = [row.actual_risk_class in prediction_set for row, prediction_set in zip(conformal_rows, sets)]
+            sizes = [len(prediction_set) for prediction_set in sets]
+            conformal_metrics = {
+                "conformal_evaluated_skus": len(conformal_rows),
+                "conformal_empirical_coverage": sum(covered) / len(covered),
+                "conformal_mean_set_size": sum(sizes) / len(sizes),
+                "conformal_ambiguous_set_share": sum(size > 1 for size in sizes) / len(sizes),
+            }
         return {
             "evaluated_skus": len(rows),
             "actual_high_risk_count": actual_positive,
@@ -229,6 +252,7 @@ class TemporalShadowMonitoringService:
             "ranking_k": top_k,
             "precision_at_5pct": top_true_positive / top_k,
             "recall_at_5pct": top_true_positive / actual_positive if actual_positive else None,
+            **conformal_metrics,
         }
 
     @staticmethod

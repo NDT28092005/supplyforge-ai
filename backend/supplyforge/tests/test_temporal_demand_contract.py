@@ -21,11 +21,15 @@ from sklearn.isotonic import IsotonicRegression
 
 from supplyforge.ml.temporal_benchmark import (
     RISK_TO_CODE,
+    chronological_validation_partition,
     ground_truth_validation,
     label_absolute_future_demand,
     label_demand_retention_ratio,
     load_ground_truth_contract,
+    load_uncertainty_contract,
     recent_60d_rule,
+    split_conformal_prediction_sets,
+    split_conformal_qhat,
 )
 from supplyforge.ml.temporal_operating_mode import (
     OPERATING_MODE_POLICY_PATH,
@@ -164,6 +168,27 @@ class TemporalDemandContractTests(TestCase):
         contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
         prohibited = set(contract["source_policy"]["pii_columns_prohibited"])
         self.assertFalse(prohibited.intersection(contract["feature_columns"]))
+
+    def test_split_conformal_contract_keeps_selection_and_calibration_chronological(self):
+        contract = load_uncertainty_contract()
+        cutoffs = list(pd.date_range("2024-01-31", periods=9, freq="28D"))
+        selection, calibration = chronological_validation_partition(cutoffs, contract)
+        self.assertEqual(selection, cutoffs[:5])
+        self.assertEqual(calibration, cutoffs[5:])
+        probabilities = np.array([
+            [0.90, 0.05, 0.03, 0.02],
+            [0.10, 0.82, 0.05, 0.03],
+            [0.05, 0.12, 0.76, 0.07],
+            [0.10, 0.10, 0.15, 0.65],
+        ])
+        q_hat = split_conformal_qhat(probabilities, np.array([0, 1, 2, 3]), 0.9)
+        self.assertGreaterEqual(q_hat, 0)
+        self.assertLessEqual(q_hat, 1)
+        prediction_sets = split_conformal_prediction_sets(probabilities, q_hat)
+        self.assertTrue(all(prediction_sets))
+        self.assertTrue(all(label in prediction_set for label, prediction_set in zip(
+            ["CRITICAL", "HIGH_RISK", "MEDIUM_RISK", "LOW_RISK"], prediction_sets,
+        )))
 
     def test_recent_60d_rule_uses_documented_thresholds(self):
         import pandas as pd
@@ -477,6 +502,13 @@ class TemporalDemandContractTests(TestCase):
             "decision_cutoff": mature_cutoff.isoformat(),
             "feature_values": {"sales_qty_60d": 3.0},
             "data_provenance": {"source": "runtime_verified_fulfilled_order_events", "canonical_sku": "SKU-A"},
+            "uncertainty": {
+                "method": "split_conformal_multiclass",
+                "target_coverage": 0.9,
+                "q_hat": 0.3,
+                "prediction_set": ["MEDIUM_RISK"],
+                "status": "NO_DECISIVE_HIGH_RISK_SIGNAL",
+            },
         }
         first = TemporalShadowMonitoringService.record_prediction(
             workspace_id=self.workspace.id, prediction=prediction
@@ -496,6 +528,7 @@ class TemporalDemandContractTests(TestCase):
         first.refresh_from_db()
         self.assertEqual(first.actual_future_fulfilled_quantity, 6.0)
         self.assertEqual(first.actual_risk_class, "MEDIUM_RISK")
+        self.assertEqual(first.uncertainty_json["prediction_set"], ["MEDIUM_RISK"])
 
         prediction["decision_cutoff"] = (self.reference - timedelta(days=10)).isoformat()
         TemporalShadowMonitoringService.record_prediction(workspace_id=self.workspace.id, prediction=prediction)
@@ -511,6 +544,7 @@ class TemporalDemandContractTests(TestCase):
         self.assertEqual(report["cohorts"][0]["operating_mode"], "risk_averse")
         self.assertEqual(report["cohorts"][0]["ranking_k"], 1)
         self.assertEqual(report["cohorts"][0]["drift_status"], "INSUFFICIENT_REFERENCE")
+        self.assertEqual(report["cohorts"][0]["conformal_empirical_coverage"], 1.0)
         self.assertGreater(
             TemporalShadowMonitoringService._population_stability_index(
                 [index / 100 for index in range(20)], [0.9] * 20
@@ -842,4 +876,61 @@ class TemporalDemandContractTests(TestCase):
                     parity_report=parity_path,
                     state="ACTIVE",
                     approve_active=True,
+                )
+
+    def test_split_conformal_research_candidate_cannot_stage_as_canary(self):
+        """Research uncertainty must never become a live routing candidate."""
+        contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
+        feature_count = len(contract["feature_columns"])
+        X = pd.DataFrame(np.eye(4, feature_count), columns=contract["feature_columns"])
+        model = RandomForestClassifier(n_estimators=4, random_state=43).fit(X, np.array([0, 1, 2, 3]))
+        calibrator = IsotonicRegression(out_of_bounds="clip").fit([0.0, 0.5, 1.0], [0, 0, 1])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "benchmark"
+            root.mkdir()
+            model_path = root / "selected_candidate_model.pkl"
+            calibrator_path = root / "selected_high_risk_isotonic_calibrator.pkl"
+            conformal_path = root / "conformal_prediction_set.json"
+            with model_path.open("wb") as handle:
+                pickle.dump(model, handle)
+            with calibrator_path.open("wb") as handle:
+                pickle.dump(calibrator, handle)
+            conformal_path.write_text(json.dumps({
+                "schema_version": "temporal-demand-uncertainty-v1",
+                "method": "split_conformal_multiclass",
+                "target_coverage": 0.9,
+                "q_hat": 0.5,
+                "class_order": ["CRITICAL", "HIGH_RISK", "MEDIUM_RISK", "LOW_RISK"],
+            }), encoding="utf-8")
+            uncertainty_path = CONTRACT_PATH.parent / "temporal_demand_risk_uncertainty_contract.json"
+            manifest = {
+                "artifact_status": "EVALUATION_CANDIDATE_ONLY",
+                "artifacts": {
+                    "model": {"path": model_path.name, "sha256": sha256(model_path)},
+                    "high_risk_calibrator": {"path": calibrator_path.name, "sha256": sha256(calibrator_path)},
+                    "conformal_prediction_set": {"path": conformal_path.name, "sha256": sha256(conformal_path)},
+                },
+                "uncertainty": {
+                    "research_only": True,
+                    "contract": {
+                        "schema_version": "temporal-demand-uncertainty-v1",
+                        "path": str(uncertainty_path),
+                        "sha256": sha256(uncertainty_path),
+                    },
+                },
+            }
+            (root / "model_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            # The command requires a parity-report path for every serving
+            # state before it reads the manifest. Its content is deliberately
+            # irrelevant here: SHADOW-only must reject CANARY first.
+            parity_path = root / "placeholder-parity.json"
+            parity_path.write_text("{}", encoding="utf-8")
+
+            with self.assertRaisesMessage(CommandError, "only be staged in SHADOW mode"):
+                call_command(
+                    "stage_temporal_demand_candidate", root,
+                    destination_dir=Path(directory) / "canary",
+                    model_version="temporal-research-test-v1",
+                    state="CANARY",
+                    parity_report=parity_path,
                 )

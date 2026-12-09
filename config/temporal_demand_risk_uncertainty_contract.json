@@ -1,0 +1,19 @@
+{
+  "schema_version": "temporal-demand-uncertainty-v1",
+  "method": "split_conformal_multiclass",
+  "purpose": "Research-only uncertainty evidence for temporal future-demand risk. It never changes operational rule priority, alerts, or actions.",
+  "target_coverage": 0.9,
+  "nonconformity": "one_minus_probability_of_true_class",
+  "prediction_set_rule": "Include each class whose probability is at least 1 - q_hat.",
+  "validation_partition": {
+    "selection_cutoff_count": 5,
+    "calibration_cutoff_count": 4,
+    "required_validation_cutoff_count": 9,
+    "selection_order": "earliest_validation_cutoffs",
+    "calibration_order": "latest_validation_cutoffs",
+    "reason": "Model selection and uncertainty calibration use disjoint chronological validation periods. Held-out test data remains report-only."
+  },
+  "minimum_calibration_examples": 100,
+  "research_only": true,
+  "interpretation": "Coverage is measured empirically on chronological held-out data. It is not a guarantee under future distribution shift."
+}

@@ -1,5 +1,5 @@
 import io
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from supplyforge.services.ingestion import DynamicFileImportService
 from supplyforge.models import ArchivedDataSet, Order, OrderItem, Product
 
@@ -76,6 +76,32 @@ class IncrementalImportTestCase(TestCase):
         self.assertEqual(archive.order_count, 1)
         self.assertIn("products", archive.snapshot_json)
         self.assertIn("orders", archive.snapshot_json)
+
+    @override_settings(INGESTION_DELETE_BATCH_SIZE=2)
+    def test_clear_data_deletes_operational_facts_in_bounded_batches(self):
+        """Large-workspace clearing must not issue one unbounded item delete."""
+        user_id = 'user_clear_batched_test'
+        rows = ''.join(
+            f'ORD-{index:03d},SKU-{index:03d},Sản phẩm {index},100000,1,2026-05-{index:02d}\n'
+            for index in range(1, 6)
+        )
+        csv_content = (
+            'order_id,sku,product_name,selling_price,quantity,order_date\n'
+            + rows
+        )
+        DynamicFileImportService.process_batch_import(
+            io.BytesIO(csv_content.encode('utf-8')),
+            {},
+            user_id,
+            session_type='INITIAL',
+            force_reset=True,
+        )
+
+        DynamicFileImportService.clear_data(user_id)
+
+        self.assertEqual(Product.objects.filter(user_id=user_id).count(), 0)
+        self.assertEqual(Order.objects.filter(user_id=user_id).count(), 0)
+        self.assertEqual(OrderItem.objects.filter(order__user_id=user_id).count(), 0)
 
     def test_initial_import_replaces_operational_data_and_retains_training_snapshot(self):
         """INITIAL must replace only this user's active data while retaining lineage."""

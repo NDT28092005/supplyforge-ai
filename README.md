@@ -70,7 +70,7 @@ docker compose up --build
 ```
 
 Sau khi các container khởi động hoàn tất, bạn có thể truy cập hệ thống tại:
-- **Frontend SPA**: `http://localhost:3000`
+- **Frontend SPA**: `http://localhost:4200`
 - **Backend API status (Ping)**: `http://localhost:8080/api/v1/ping`
 - **Liveness Probe**: `http://localhost:8080/health/live`
 - **Readiness Probe**: `http://localhost:8080/health/ready`
@@ -294,8 +294,8 @@ PYTHONPATH=backend backend/.venv/bin/python backend/manage.py import_temporal_or
      ```bash
      npm run watch
      ```
-3. Phục vụ web tĩnh: Sau khi biên dịch sinh ra các file `.js` trong các thư mục tương ứng, bạn có thể phục vụ thư mục `frontend/` thông qua local web server bất kỳ (ví dụ: Live Server của VS Code, hoặc Python HTTP server tại cổng 3000):
+3. Phục vụ web tĩnh: Sau khi biên dịch sinh ra các file `.js` trong các thư mục tương ứng, bạn có thể phục vụ thư mục `frontend/` thông qua local web server bất kỳ (ví dụ: Live Server của VS Code, hoặc Python HTTP server tại cổng 4200):
    ```bash
-   python -m http.server 3000
+   python -m http.server 4200
    ```
-4. Truy cập địa chỉ `http://localhost:3000` để trải nghiệm hệ thống.
+4. Truy cập địa chỉ `http://localhost:4200` để trải nghiệm hệ thống.

@@ -11,7 +11,11 @@ services:
     volumes:
       - mysqldata:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      # `mysqladmin ping` can succeed while the official image is still using
+      # its temporary bootstrap server.  Check the configured application
+      # database and account instead, so `migrate` never starts before MySQL
+      # has completed its one-time initialization/restart.
+      test: ["CMD-SHELL", "mysql --protocol=TCP -h 127.0.0.1 -u\"$${MYSQL_USER}\" -p\"$${MYSQL_PASSWORD}\" \"$${MYSQL_DATABASE}\" -e 'SELECT 1' >/dev/null 2>&1"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -30,6 +34,7 @@ services:
       start_period: 5s
 
   backend:
+    image: supplyforge-ai-backend
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -37,11 +42,17 @@ services:
     stop_grace_period: 45s
     ports:
       - "${BACKEND_PORT:-8080}:8080"
+    # Local storage is valid for the development stack only.  The web process
+    # writes raw CSV files here and the Celery workers must read the exact
+    # same paths; an image-local filesystem silently breaks queued imports.
+    volumes:
+      - ingestion_uploads:/app/uploads
     environment:
       APP_ENV: ${APP_ENV:-development}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?ALLOWED_HOSTS is required}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
+      AUTH_FRONTEND_ORIGIN: ${AUTH_FRONTEND_ORIGIN:-}
       USE_SQLITE: "0"
       MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
       MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}
@@ -69,6 +80,20 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
       GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
+      # OAuth credentials are intentionally supplied only at runtime. Keep
+      # the callback on the browser origin so the HttpOnly PKCE cookie returns
+      # to this same application after Google authorization.
+      GOOGLE_OAUTH_ENABLED: ${GOOGLE_OAUTH_ENABLED:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_OAUTH_REDIRECT_URI: ${GOOGLE_OAUTH_REDIRECT_URI:-}
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.smtp.EmailBackend}
+      EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-true}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-SupplyForge AI <noreply@supplyforge.ai>}
     depends_on:
       mysql:
         condition: service_healthy
@@ -85,9 +110,7 @@ services:
 
   # Run schema migrations once per release before web replicas start.
   migrate:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: supplyforge-ai-backend
     command: ["python", "manage.py", "migrate", "--noinput"]
     restart: "no"
     environment:
@@ -121,12 +144,18 @@ services:
         condition: service_healthy
 
   celery_data:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: supplyforge-ai-backend
     command: celery -A config worker -l info -Q data_worker,celery -n data_worker@%h
     restart: unless-stopped
     stop_grace_period: 45s
+    volumes:
+      - ingestion_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d data_worker@$$(hostname) --timeout=5 2>&1 | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     environment:
       APP_ENV: ${APP_ENV:-development}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
@@ -166,12 +195,18 @@ services:
         condition: service_completed_successfully
 
   celery_ml:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: supplyforge-ai-backend
     command: celery -A config worker -l info -Q ml_worker -n ml_worker@%h
     restart: unless-stopped
     stop_grace_period: 45s
+    volumes:
+      - ingestion_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d ml_worker@$$(hostname) --timeout=5 2>&1 | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     environment:
       APP_ENV: ${APP_ENV:-development}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
@@ -211,12 +246,18 @@ services:
         condition: service_completed_successfully
 
   celery_decision:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: supplyforge-ai-backend
     command: celery -A config worker -l info -Q decision_worker -n decision_worker@%h
     restart: unless-stopped
     stop_grace_period: 45s
+    volumes:
+      - ingestion_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d decision_worker@$$(hostname) --timeout=5 2>&1 | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     environment:
       APP_ENV: ${APP_ENV:-development}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
@@ -261,16 +302,33 @@ services:
     extends:
       service: celery_data
     command: celery -A config worker -l info -Q integration_worker -n integration_worker@%h
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d integration_worker@$$(hostname) --timeout=5 2>&1 | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # Runs periodic ERP pull dispatching. It only schedules work; a worker
   # performs the actual Odoo read on the dedicated integration queue.
   celery_beat:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    command: celery -A config beat -l info
+    image: supplyforge-ai-backend
+    # The image runs as an unprivileged user. Keep Beat's mutable local
+    # schedule database in the explicitly writable runtime data directory,
+    # rather than its default current working directory (/app).
+    command: celery -A config beat -l info --schedule /app/data/celerybeat-schedule
     restart: unless-stopped
     stop_grace_period: 20s
+    volumes:
+      - ingestion_uploads:/app/uploads
+    healthcheck:
+      # Beat is the foreground process (PID 1); unlike workers it does not
+      # answer Celery control pings.
+      test: ["CMD-SHELL", "kill -0 1 && grep -aq celery /proc/1/cmdline && grep -aq beat /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     environment:
       APP_ENV: ${APP_ENV:-development}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
@@ -314,8 +372,15 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Nginx is configured for 2,048 connections per worker. The default
+    # Docker nofile limit is 1,024, which would cap that setting and warn at
+    # every restart. This only raises the proxy's own process limit.
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "${FRONTEND_PORT:-4200}:80"
     environment:
       BACKEND_API_URL: ${NEXT_PUBLIC_API_URL:-http://backend:8080}
       WORKSPACE_ID: ${NEXT_PUBLIC_WORKSPACE_ID:-1}
@@ -326,3 +391,4 @@ services:
 volumes:
   mysqldata:
   redisdata:
+  ingestion_uploads:

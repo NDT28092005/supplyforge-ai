@@ -365,6 +365,36 @@ class SlowMovingOutcomeTests(TestCase):
         self.assertEqual(result['status'], 'SKIPPED')
         self.assertEqual(result['reason'], 'CHANNEL_SCOPE_FEATURE_CONTRACT_MISMATCH')
 
+    def test_temporal_research_endpoint_reads_saved_shadow_evidence_only(self):
+        assessment = self._assessment(sku='TEMP-RESEARCH')
+        SlowMovingOutcomeService.capture_run(self.run)
+        cohort = SlowMovingOutcomeCohort.objects.get(assessment=assessment)
+        cohort.model_diagnostic_json = {
+            'status': 'RECORDED',
+            'model_name': 'RandomForest',
+            'model_version': 'temporal-research-v1',
+            'serving_state': 'SHADOW',
+            'feature_schema_version': 'temporal-demand-risk-v2',
+            'ground_truth_schema_version': 'temporal-demand-ground-truth-v2',
+            'ground_truth_status': 'FROZEN_APPROVED',
+            'predicted_risk_class': 'HIGH_RISK',
+            'uncertainty': {
+                'method': 'split_conformal_multiclass',
+                'target_coverage': 0.9,
+                'prediction_set': ['HIGH_RISK', 'MEDIUM_RISK'],
+                'status': 'REVIEW_REQUIRED',
+            },
+        }
+        cohort.save(update_fields=['model_diagnostic_json'])
+
+        response = self.client.get(f'/api/v1/risk/assessments/{assessment.id}/temporal-research')
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload['status'], 'RECORDED')
+        self.assertTrue(payload['research_only'])
+        self.assertEqual(payload['prediction']['uncertainty']['status'], 'REVIEW_REQUIRED')
+
     def test_quality_metrics_use_opened_alerts_for_precision_and_all_eligible_for_recall(self):
         self._assessment('SKU-TP', opened=True)
         self._assessment('SKU-FN', risk_class='LOW_RISK', opened=False)

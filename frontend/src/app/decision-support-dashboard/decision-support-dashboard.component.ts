@@ -255,6 +255,7 @@ export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
   outcomeUsefulnessRating = 'Chưa đủ dữ liệu kết quả';
   outcomeNextStep = 'MONITOR';
   outcomeBusinessContext = '';
+  private deferredLoadTimer?: ReturnType<typeof setTimeout>;
 
   // Rejection Modal State
   isRejectModalOpen = false;
@@ -293,17 +294,22 @@ export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
     this.loadDecisions();
     this.loadDecisionSummary();
     this.loadDecisionDataStatus();
-    this.loadDecisionLearningReport();
-    this.loadActionPlans();
-    this.loadActionPlanAssignees();
-    this.loadDecisionEffectiveness();
-    this.loadDecisionPortfolioQueue();
-    this.loadWeeklyActionPlan();
+    // Render the operating inbox first. The supporting learning, plan and
+    // portfolio panels are independent and can load after first paint.
+    this.deferredLoadTimer = setTimeout(() => {
+      this.loadDecisionLearningReport();
+      this.loadActionPlans();
+      this.loadActionPlanAssignees();
+      this.loadDecisionEffectiveness();
+      this.loadDecisionPortfolioQueue();
+      this.loadWeeklyActionPlan();
+    }, 120);
   }
 
   ngOnDestroy(): void {
     if (this.actionPlanSearchTimer) clearTimeout(this.actionPlanSearchTimer);
     if (this.decisionSearchTimer) clearTimeout(this.decisionSearchTimer);
+    if (this.deferredLoadTimer) clearTimeout(this.deferredLoadTimer);
     document.body.style.overflow = '';
   }
 

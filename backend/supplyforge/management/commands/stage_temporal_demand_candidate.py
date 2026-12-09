@@ -81,6 +81,40 @@ class Command(BaseCommand):
             if not source_artifact.is_file() or file_sha256(source_artifact) != meta.get("sha256"):
                 raise CommandError(f"Invalid {artifact_name} checksum in source benchmark output.")
 
+        uncertainty = manifest.get("uncertainty") or {}
+        research_only = bool(uncertainty.get("research_only"))
+        uncertainty_contract_path = None
+        if research_only:
+            if options["state"] != "SHADOW":
+                raise CommandError("This split-conformal research candidate may only be staged in SHADOW mode.")
+            conformal_meta = (manifest.get("artifacts") or {}).get("conformal_prediction_set") or {}
+            conformal_path = source_dir / str(conformal_meta.get("path", ""))
+            if not conformal_path.is_file() or conformal_meta.get("sha256") != file_sha256(conformal_path):
+                raise CommandError("Research candidate conformal evidence is missing or changed.")
+            try:
+                conformal = json.loads(conformal_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                raise CommandError("Research candidate conformal evidence is invalid.") from exc
+            try:
+                q_hat = float(conformal.get("q_hat"))
+            except (TypeError, ValueError):
+                q_hat = -1.0
+            if (
+                conformal.get("schema_version") != "temporal-demand-uncertainty-v1"
+                or conformal.get("method") != "split_conformal_multiclass"
+                or conformal.get("class_order") != ["CRITICAL", "HIGH_RISK", "MEDIUM_RISK", "LOW_RISK"]
+                or not 0 <= q_hat <= 1
+            ):
+                raise CommandError("Research candidate conformal evidence does not meet the required contract.")
+            uncertainty_contract = uncertainty.get("contract") or {}
+            uncertainty_contract_path = Path(str(uncertainty_contract.get("path", "")))
+            if (
+                not uncertainty_contract_path.is_file()
+                or uncertainty_contract.get("sha256") != file_sha256(uncertainty_contract_path)
+                or uncertainty_contract.get("schema_version") != "temporal-demand-uncertainty-v1"
+            ):
+                raise CommandError("Research candidate uncertainty contract is missing or changed.")
+
         # Ground-truth evidence is not needed for inference, but retaining it
         # beside a staged candidate keeps the target policy auditable later.
         ground_truth = manifest.get("ground_truth") or {}
@@ -190,12 +224,16 @@ class Command(BaseCommand):
             manifest["ground_truth"]["contract"]["path"] = "ground_truth_contract.json"
         shutil.copy2(operating_policy_path, destination / "operating_mode_policy.json")
         manifest["operating_mode"]["contract"]["path"] = "operating_mode_policy.json"
+        if research_only and uncertainty_contract_path is not None:
+            shutil.copy2(uncertainty_contract_path, destination / "uncertainty_contract.json")
+            manifest["uncertainty"]["contract"]["path"] = "uncertainty_contract.json"
         staged_parity_report = destination / "temporal_feature_parity_report.json"
         shutil.copy2(parity_report_path, staged_parity_report)
         manifest["artifact_status"] = "STAGED_FOR_GOVERNED_SERVING"
         manifest["serving"] = {
             "state": options["state"],
             "model_version": options["model_version"],
+            "research_only": research_only,
             "runtime_feature_parity_verified": True,
             "runtime_feature_parity": {
                 "schema_version": REPORT_SCHEMA_VERSION,

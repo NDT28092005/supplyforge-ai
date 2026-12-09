@@ -4,7 +4,6 @@ import json
 import uuid
 import hashlib
 import logging
-import requests
 import csv
 import io
 from decimal import Decimal
@@ -24,94 +23,37 @@ from supplyforge.models import (
     Sku,
 )
 from supplyforge.metrics import record_ingestion
+from supplyforge.services.column_mapping_rules import unique_header_index
 from supplyforge.services.storage_backend import StorageBackend
 
 logger = logging.getLogger(__name__)
 
 
 class GeminiColumnMappingService:
-    SYSTEM_PROMPT = """Bạn là chuyên gia dữ liệu Ecommerce Đông Nam Á. Nhiệm vụ: từ header + vài dòng mẫu, xác định chỉ số cột (0-based) map vào: SKU/tên hàng, số lượng, giá bán (hoặc giá vốn nếu chỉ có một cột giá), ngày hết hạn (nếu có).
-Trả về DUY NHẤT một JSON object với các khóa:
-sku_column_index (int),
-quantity_column_index (int),
-selling_price_column_index (int hoặc null nếu không có),
-cost_price_column_index (int hoặc null),
-record_date_column_index (int hoặc null),
-expiration_date_column_index (int hoặc null),
-price_is_cost (boolean, true nếu cột giá duy nhất là giá vốn),
-confidence (string: high|medium|low),
-notes (string ngắn).
-Tên cột có thể tiếng Việt sai chính tả. Nếu không chắc, chọn mức confidence thấp và giải thích ngắn trong notes."""
+    """Compatibility facade for legacy workers.
+
+    Column recognition is intentionally deterministic for the import flow. A
+    remote model may be unavailable, slow, or return a plausible-but-wrong
+    answer; a merchant always confirms the final mapping in the wizard.
+    """
 
     @staticmethod
     def infer_column_mapping(headers, sample_rows):
-        api_key = settings.SUPPLYFORGE['gemini']['api_key']
-        model = settings.SUPPLYFORGE['gemini']['model']
-        base_url = settings.SUPPLYFORGE['gemini']['base_url']
-
-        if not api_key:
-            return GeminiColumnMappingService.heuristic_mapping(headers)
-
-        try:
-            user_content = "Header (cột 0..n-1):\n" + "\t".join(headers) + "\n\nMẫu tối đa 5 dòng:\n"
-            for row in sample_rows:
-                user_content += "\t".join(row) + "\n"
-
-            prompt = f"{GeminiColumnMappingService.SYSTEM_PROMPT}\n\n{user_content}"
-            
-            payload = {
-                "contents": [
-                    {
-                        "parts": [
-                            {"text": prompt}
-                        ]
-                    }
-                ],
-                "generationConfig": {
-                    "response_mime_type": "application/json",
-                    "temperature": 0.1
-                }
-            }
-
-            url = f"{base_url}/v1beta/models/{model}:generateContent?key={api_key}"
-            headers_http = {"Content-Type": "application/json"}
-            
-            response = requests.post(url, json=payload, headers=headers_http, timeout=30)
-            if response.status_code == 200:
-                res_data = response.json()
-                if "candidates" in res_data:
-                    text_content = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                    # Trích xuất nội dung JSON sạch nằm giữa { và } một cách an toàn
-                    json_match = re.search(r'\{.*\}', text_content, re.DOTALL)
-                    if json_match:
-                        text_content = json_match.group(0)
-                    mapping = json.loads(text_content)
-                    mapping["source"] = "gemini"
-                    return mapping
-            
-            return GeminiColumnMappingService.heuristic_mapping(headers)
-        except Exception as e:
-            # Fallback an toàn về heuristic mapping kèm theo log warning
-            print(f"Gemini API Error, falling back to heuristic: {e}")
-            return GeminiColumnMappingService.heuristic_mapping(headers)
+        del sample_rows  # Kept for the legacy call signature.
+        return GeminiColumnMappingService.heuristic_mapping(headers)
 
     @staticmethod
     def heuristic_mapping(headers):
-        h = [col.lower() for col in headers]
+        sku_idx = unique_header_index(headers, 'itemSku')
+        name_idx = unique_header_index(headers, 'productName')
+        price_idx = unique_header_index(headers, 'price')
+        cost_idx = unique_header_index(headers, 'cost')
+        stock_idx = unique_header_index(headers, 'stock')
+        date_idx = unique_header_index(headers, 'orderDate')
+        expiry_idx = unique_header_index(headers, 'expirationDate')
 
-        def find_index(keywords, fallback):
-            for i, head in enumerate(h):
-                for kw in keywords:
-                    if kw in head:
-                        return i
-            return fallback
-
-        sku_idx = find_index(["sku", "mã", "code"], 0)
-        name_idx = find_index(["name", "tên", "sản phẩm", "product"], 0)
-        price_idx = find_index(["selling_price", "giá bán", "price", "giá"], 2 if len(headers) > 2 else 0)
-        cost_idx = find_index(["cost_price", "giá vốn", "cost", "vốn"], 3 if len(headers) > 3 else 0)
-        stock_idx = find_index(["quantity", "số lượng", "qty", "sl", "tồn"], 1 if len(headers) > 1 else 0)
-        date_idx = find_index(["record_date", "ngày", "date"], 4 if len(headers) > 4 else 0)
+        def header_at(index):
+            return headers[index] if index is not None and index < len(headers) else None
 
         return {
             "sku_column_index": sku_idx,
@@ -119,17 +61,17 @@ Tên cột có thể tiếng Việt sai chính tả. Nếu không chắc, chọn
             "selling_price_column_index": price_idx,
             "cost_price_column_index": cost_idx,
             "record_date_column_index": date_idx,
-            "expiration_date_column_index": find_index(["expire", "hạn sử dụng", "hsd", "expiry"], None),
+            "expiration_date_column_index": expiry_idx,
             "price_is_cost": False,
-            "confidence": "High (Gemini AI Scanner)",
-            "notes": "Gemini AI Column Mapping Scanner completed.",
-            "source": "gemini_ai_engine",
-            "product_name": headers[name_idx] if headers and name_idx < len(headers) else None,
-            "item_sku": headers[sku_idx] if headers and sku_idx < len(headers) else None,
-            "price": headers[price_idx] if headers and price_idx < len(headers) else None,
-            "cost": headers[cost_idx] if headers and cost_idx < len(headers) else None,
-            "stock": headers[stock_idx] if headers and stock_idx < len(headers) else None,
-            "date": headers[date_idx] if headers and date_idx < len(headers) else None
+            "confidence": "deterministic",
+            "notes": "Nhận diện theo từ điển cột xác định; cột mơ hồ cần người dùng xác nhận.",
+            "source": "deterministic_rules",
+            "product_name": header_at(name_idx),
+            "item_sku": header_at(sku_idx),
+            "price": header_at(price_idx),
+            "cost": header_at(cost_idx),
+            "stock": header_at(stock_idx),
+            "date": header_at(date_idx),
         }
 
 
@@ -332,49 +274,27 @@ class DynamicFileImportService:
 
         # --- Stage 3: Schema Mapping ---
         headers = [str(header).strip() for header in headers]
-        h_lower = [str(h).lower().strip().replace('_', ' ') for h in headers]
-
         def find_index(db_field, keywords, exclude_words=None):
             if mapping_rule and db_field in mapping_rule:
                 mapped = mapping_rule[db_field]
                 if mapped in headers:
                     return headers.index(mapped)
-            # Pass 1: Exact matches first
-            for kw in keywords:
-                kw_norm = kw.lower().replace('_', ' ')
-                for idx, h in enumerate(h_lower):
-                    if kw_norm == h:
-                        return idx
-            # Pass 2: Substring matches with exclusion check
-            for kw in keywords:
-                kw_norm = kw.lower().replace('_', ' ')
-                for idx, h in enumerate(h_lower):
-                    if kw_norm in h:
-                        if exclude_words and any(ex in h for ex in exclude_words):
-                            continue
-                        return idx
-            return None
+            # Legacy/API imports with no merchant-confirmed mapping still use
+            # the same conservative rules as the browser.  No arbitrary
+            # column position is used as a fallback.
+            del keywords, exclude_words
+            return unique_header_index(headers, db_field)
 
-        sku_idx = find_index('itemSku', ['mã sku', 'item sku', 'sku', 'mã sp', 'mã sản phẩm', 'product code', 'item code', 'barcode'], exclude_words=['đơn', 'order'])
+        sku_idx = find_index('itemSku', [])
         name_idx = find_index('productName', ['tên sản phẩm', 'tên sp', 'product name', 'name', 'tên', 'title'])
         price_idx = find_index('price', ['giá bán', 'unit price', 'selling price', 'price', 'giá'])
         cost_idx = find_index('cost', ['giá vốn', 'cost price', 'cost', 'vốn'])
 
-        stock_idx = None
-        if mapping_rule and 'stock' in mapping_rule and mapping_rule['stock'] in headers and mapping_rule['stock'].lower() != 'quantity':
-            stock_idx = headers.index(mapping_rule['stock'])
-        if stock_idx is None:
-            for kw in ['stock on hand', 'tồn kho', 'stock', 'tồn']:
-                for idx, h in enumerate(h_lower):
-                    if kw in h:
-                        stock_idx = idx
-                        break
-                if stock_idx is not None:
-                    break
-        if stock_idx is None:
-            stock_idx = find_index('stock', ['quantity', 'qty', 'sl'])
-
-        qty_idx = find_index('quantity', ['số lượng', 'quantity', 'qty', 'sl'])
+        stock_idx = find_index('stock', [])
+        # The confirmed "Số lượng" column is the demand quantity and, when
+        # present, the product stock projection.  Keeping one index avoids a
+        # legacy fallback reading two different columns for the same field.
+        qty_idx = stock_idx
         date_idx = find_index('orderDate', ['ngày tạo đơn', 'order date', 'ngày tạo', 'created at', 'date', 'ngày'])
         order_id_idx = find_index('orderId', ['mã đơn hàng', 'mã đơn', 'order id', 'order no', 'order'])
         buyer_idx = find_index('buyerUsername', ['buyer username', 'khách hàng', 'buyer'])
@@ -1332,6 +1252,26 @@ class DynamicFileImportService:
         }
 
     @staticmethod
+    def _delete_queryset_in_batches(queryset, batch_size=None):
+        """Delete a scoped queryset in bounded SQL statements.
+
+        A merchant can have hundreds of thousands of ``OrderItem`` rows.
+        Asking MySQL to collect/delete all of them in one ORM call can exceed
+        the driver read timeout.  IDs are read from the already scoped queryset
+        and each delete is bounded; callers keep the outer transaction so a
+        failure still rolls the replacement back atomically.
+        """
+        batch_size = batch_size or settings.INGESTION_DELETE_BATCH_SIZE
+        model = queryset.model
+        while True:
+            batch_ids = list(
+                queryset.order_by('pk').values_list('pk', flat=True)[:batch_size]
+            )
+            if not batch_ids:
+                return
+            model._default_manager.filter(pk__in=batch_ids).delete()
+
+    @staticmethod
     @transaction.atomic
     def clear_data(user_id, workspace_id=None, current_session_id=None):
         """Archive a tenant's active operational dataset, then reset only that view.
@@ -1394,19 +1334,23 @@ class DynamicFileImportService:
 
         # Operational facts are scoped by workspace. The source-system user id
         # is not a tenant key and can legitimately own more than one business.
-        active_order_items.delete()
-        active_orders.delete()
-        active_products.delete()
+        DynamicFileImportService._delete_queryset_in_batches(active_order_items)
+        DynamicFileImportService._delete_queryset_in_batches(active_orders)
+        DynamicFileImportService._delete_queryset_in_batches(active_products)
         if workspace_id:
-            DemandReturnEvent.objects.filter(workspace_id=workspace_id).delete()
+            DynamicFileImportService._delete_queryset_in_batches(
+                DemandReturnEvent.objects.filter(workspace_id=workspace_id)
+            )
 
         # CSV inventory snapshots belong to the replaced source. Retain ERP
         # evidence because it has an independent sync lifecycle.
         if workspace_id:
-            InventoryRecord.objects.filter(
-                sku__workspace_id=workspace_id,
-                source_lineage_json__source_type='CSV_EXPLICIT_INVENTORY_SNAPSHOT',
-            ).delete()
+            DynamicFileImportService._delete_queryset_in_batches(
+                InventoryRecord.objects.filter(
+                    sku__workspace_id=workspace_id,
+                    source_lineage_json__source_type='CSV_EXPLICIT_INVENTORY_SNAPSHOT',
+                )
+            )
 
         # Derived records are invalid after a replacement. Keep the immutable
         # ingestion history, but retire its active projection so the same file
@@ -1426,9 +1370,15 @@ class DynamicFileImportService:
             if current_session_id:
                 previous_sessions = previous_sessions.exclude(id=current_session_id)
 
-            SlowMovingRiskAssessment.objects.filter(session__in=previous_sessions).delete()
-            RiskExplanationRecord.objects.filter(session__in=previous_sessions).delete()
-            RiskMonitoringRun.objects.filter(session__in=previous_sessions).delete()
+            DynamicFileImportService._delete_queryset_in_batches(
+                SlowMovingRiskAssessment.objects.filter(session__in=previous_sessions)
+            )
+            DynamicFileImportService._delete_queryset_in_batches(
+                RiskExplanationRecord.objects.filter(session__in=previous_sessions)
+            )
+            DynamicFileImportService._delete_queryset_in_batches(
+                RiskMonitoringRun.objects.filter(session__in=previous_sessions)
+            )
 
             # A clear/replacement must not leave a prior gold aggregate active;
             # otherwise the dashboard can continue serving the retired dataset.

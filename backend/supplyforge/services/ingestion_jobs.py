@@ -32,9 +32,17 @@ def create_or_get_import_job(
     """Serialize creation per session so duplicate S3 events cannot enqueue twice."""
     with transaction.atomic():
         locked_session = IngestionSession.objects.select_for_update().get(id=session.id)
+        # A confirmation click may be repeated by the browser, or by a user
+        # after a delayed HTTP response.  Only an in-flight job is the same
+        # unit of work.  A failed/cancelled job must not permanently prevent a
+        # corrected mapping from starting a new import for this session.
         existing = (
             BackgroundJob.objects.select_for_update()
-            .filter(ingestion_session=locked_session, job_type='CSV_IMPORT')
+            .filter(
+                ingestion_session=locked_session,
+                job_type='CSV_IMPORT',
+                status__in=['PENDING', 'RUNNING', 'CANCEL_REQUESTED'],
+            )
             .order_by('-created_at')
             .first()
         )
@@ -51,7 +59,7 @@ def create_or_get_import_job(
             progress_pct=0,
             stages_json=IMPORT_STAGES.copy(),
         )
-        if locked_session.status == 'UPLOADING':
+        if locked_session.status != 'QUEUED':
             locked_session.status = 'QUEUED'
             locked_session.save(update_fields=['status', 'updated_at'])
         return job, True

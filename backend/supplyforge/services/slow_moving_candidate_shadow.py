@@ -27,6 +27,7 @@ class SlowMovingCandidateShadowService:
 
     DIAGNOSTIC_STATUS_RECORDED = 'RECORDED'
     MINIMUM_SLICE_SIZE = 30
+    MINIMUM_PUBLISHABLE_UNCERTAINTY_COHORTS = 100
 
     @staticmethod
     def _feature_contract() -> dict[str, Any]:
@@ -68,6 +69,8 @@ class SlowMovingCandidateShadowService:
             return {'status': 'SKIPPED', 'reason': 'CANDIDATE_NOT_IN_SHADOW_OR_CANARY', 'recorded': 0, 'failed': 0}
         if not status.calibrated:
             return {'status': 'SKIPPED', 'reason': 'CALIBRATOR_EVIDENCE_MISSING', 'recorded': 0, 'failed': 0}
+        if not getattr(status, 'uncertainty_ready', False):
+            return {'status': 'SKIPPED', 'reason': 'UNCERTAINTY_EVIDENCE_MISSING', 'recorded': 0, 'failed': 0}
         workspace = run.workspace
         if not workspace.owner_id:
             return {'status': 'SKIPPED', 'reason': 'WORKSPACE_OWNER_MISSING', 'recorded': 0, 'failed': 0}
@@ -104,6 +107,7 @@ class SlowMovingCandidateShadowService:
                     'feature_schema_version': prediction.get('feature_schema_version'),
                     'ground_truth_schema_version': prediction.get('ground_truth_schema_version'),
                     'ground_truth_status': prediction.get('ground_truth_status'),
+                    'ground_truth_thresholds': prediction.get('ground_truth_thresholds'),
                     'operating_mode': prediction.get('operating_mode'),
                     'predicted_risk_class': prediction.get('risk_class'),
                     # This value is stored only for mature diagnostic checks;
@@ -113,6 +117,9 @@ class SlowMovingCandidateShadowService:
                     'feature_values': values,
                     'feature_checksum': cls._feature_checksum(values),
                     'decision_cutoff': prediction.get('decision_cutoff'),
+                    # This is stored with the same frozen operational cohort.
+                    # It is deliberately not merged into the rule assessment.
+                    'uncertainty': prediction.get('uncertainty'),
                 }
                 cohort.save(update_fields=['model_diagnostic_json', 'updated_at'])
                 recorded += 1
@@ -174,6 +181,73 @@ class SlowMovingCandidateShadowService:
             'candidate_ece': ece,
         }
 
+    @staticmethod
+    def _actual_risk_class(future_units: float, thresholds: dict[str, Any]) -> str | None:
+        try:
+            high_max = float(thresholds['high_risk_future_quantity_max'])
+            medium_max = float(thresholds['medium_risk_future_quantity_max'])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if future_units <= 0:
+            return 'CRITICAL'
+        if future_units <= high_max:
+            return 'HIGH_RISK'
+        if future_units <= medium_max:
+            return 'MEDIUM_RISK'
+        return 'LOW_RISK'
+
+    @classmethod
+    def _uncertainty_report(cls, rows: list[SlowMovingOutcomeCohort]) -> dict[str, Any]:
+        eligible: list[tuple[SlowMovingOutcomeCohort, dict[str, Any], list[str], str]] = []
+        for row in rows:
+            diagnostic = row.model_diagnostic_json if isinstance(row.model_diagnostic_json, dict) else {}
+            uncertainty = diagnostic.get('uncertainty') if isinstance(diagnostic.get('uncertainty'), dict) else {}
+            prediction_set = uncertainty.get('prediction_set')
+            if not isinstance(prediction_set, list) or not prediction_set:
+                continue
+            actual = cls._actual_risk_class(
+                float(row.future_net_fulfilled_units_60),
+                diagnostic.get('ground_truth_thresholds') or {},
+            )
+            if actual is not None:
+                eligible.append((row, uncertainty, prediction_set, actual))
+        if not eligible:
+            return {
+                'state': 'NO_MATURE_UNCERTAINTY_EVIDENCE',
+                'minimum_publishable_cohorts': cls.MINIMUM_PUBLISHABLE_UNCERTAINTY_COHORTS,
+                'metrics': None,
+            }
+        coverage = [actual in prediction_set for _, _, prediction_set, actual in eligible]
+        sizes = [len(prediction_set) for _, _, prediction_set, _ in eligible]
+        methods = {str(uncertainty.get('method') or '') for _, uncertainty, _, _ in eligible}
+        target_coverages = {float(uncertainty['target_coverage']) for _, uncertainty, _, _ in eligible if uncertainty.get('target_coverage') is not None}
+        raw_metrics = {
+            'evaluated_skus': len(eligible),
+            'empirical_coverage': sum(coverage) / len(coverage),
+            'mean_set_size': sum(sizes) / len(sizes),
+            'ambiguous_set_share': sum(size > 1 for size in sizes) / len(sizes),
+            'review_required_share': sum(
+                uncertainty.get('status') == 'REVIEW_REQUIRED' for _, uncertainty, _, _ in eligible
+            ) / len(eligible),
+        }
+        if len(eligible) < cls.MINIMUM_PUBLISHABLE_UNCERTAINTY_COHORTS:
+            return {
+                'state': 'WITHHELD_INSUFFICIENT_EVIDENCE',
+                'method': next(iter(methods)) if len(methods) == 1 else None,
+                'target_coverage': next(iter(target_coverages)) if len(target_coverages) == 1 else None,
+                'minimum_publishable_cohorts': cls.MINIMUM_PUBLISHABLE_UNCERTAINTY_COHORTS,
+                'matured_cohorts': len(eligible),
+                'metrics': None,
+            }
+        return {
+            'state': 'MATURED_EVIDENCE_AVAILABLE',
+            'method': next(iter(methods)) if len(methods) == 1 else 'MIXED_RESEARCH_CANDIDATES',
+            'target_coverage': next(iter(target_coverages)) if len(target_coverages) == 1 else None,
+            'minimum_publishable_cohorts': cls.MINIMUM_PUBLISHABLE_UNCERTAINTY_COHORTS,
+            'matured_cohorts': len(eligible),
+            'metrics': raw_metrics,
+        }
+
     @classmethod
     def diagnostic_report(
         cls, *, workspace_id: int, source_key: str,
@@ -183,6 +257,24 @@ class SlowMovingCandidateShadowService:
     ) -> dict[str, Any]:
         """Compare rules and candidate only on the same mature clean cohorts."""
         policy, _ = load_slow_moving_quality_policy()
+        try:
+            candidate_status = TemporalCandidateModelService().status()
+            candidate = {
+                'available': candidate_status.available,
+                'code': candidate_status.code,
+                'detail': candidate_status.detail,
+                'model_name': candidate_status.model_name,
+                'model_version': candidate_status.model_version,
+                'serving_state': candidate_status.serving_state,
+                'uncertainty_ready': candidate_status.uncertainty_ready,
+            }
+        except Exception:
+            candidate = {
+                'available': False,
+                'code': 'CANDIDATE_STATUS_UNAVAILABLE',
+                'detail': 'Chưa đọc được trạng thái mô hình nghiên cứu.',
+                'uncertainty_ready': False,
+            }
         policy_minimum = int((policy.get('diagnostics') or {}).get(
             'minimum_slice_size', cls.MINIMUM_SLICE_SIZE,
         ))
@@ -206,7 +298,8 @@ class SlowMovingCandidateShadowService:
         if not rows:
             return {
                 'state': 'NO_MATURE_SHADOW_EVIDENCE', 'minimum_slice_size': minimum,
-                'overall': None, 'slices': [],
+                'overall': None, 'slices': [], 'uncertainty': cls._uncertainty_report([]),
+                'candidate': candidate,
                 'scope': 'Diagnostic only. Candidate output does not alter rule alerts, actions, or notifications.',
             }
         segments: dict[tuple[str, str], list[SlowMovingOutcomeCohort]] = defaultdict(list)
@@ -228,5 +321,7 @@ class SlowMovingCandidateShadowService:
             'minimum_slice_size': minimum,
             'overall': cls._metric(rows, policy),
             'slices': slices,
+            'uncertainty': cls._uncertainty_report(rows),
+            'candidate': candidate,
             'scope': 'Time-aware comparison on identical mature rule cohorts. No threshold tuning or merchant-facing probability.',
         }

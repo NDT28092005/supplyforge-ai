@@ -239,7 +239,7 @@ CORS_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
         'CORS_ALLOWED_ORIGINS',
-        '' if IS_DEPLOYED else 'http://localhost:4200,http://localhost:3000',
+        '' if IS_DEPLOYED else 'http://localhost:4200',
     ).split(',')
     if origin.strip()
 ]
@@ -264,10 +264,10 @@ if IS_DEPLOYED and not AUTH_COOKIE_SECURE:
     raise ImproperlyConfigured('AUTH_COOKIE_SECURE must be true in staging/production.')
 if AUTH_COOKIE_SAMESITE == 'None' and not AUTH_COOKIE_SECURE:
     raise ImproperlyConfigured('AUTH_COOKIE_SAMESITE=None requires AUTH_COOKIE_SECURE=true.')
-AUTH_FRONTEND_ORIGIN = os.getenv(
-    'AUTH_FRONTEND_ORIGIN',
-    CORS_ALLOWED_ORIGINS[0] if CORS_ALLOWED_ORIGINS else 'http://localhost:4200',
-).rstrip('/')
+AUTH_FRONTEND_ORIGIN = (
+    os.getenv('AUTH_FRONTEND_ORIGIN', '').strip().rstrip('/')
+    or (CORS_ALLOWED_ORIGINS[0] if CORS_ALLOWED_ORIGINS else 'http://localhost:4200')
+)
 
 # Destructive tenant deletion is deliberately opt-in. The two-step preview /
 # confirm endpoints remain available to owners, but execution stays closed
@@ -486,6 +486,7 @@ INGESTION_MAX_FILE_SIZE_MB = int(os.getenv('INGESTION_MAX_FILE_SIZE_MB', '500'))
 INGESTION_CHUNK_ROW_SIZE = int(os.getenv('INGESTION_CHUNK_ROW_SIZE', '20000'))
 INGESTION_MAX_REPORTED_ERRORS = int(os.getenv('INGESTION_MAX_REPORTED_ERRORS', '1000'))
 INGESTION_ARCHIVE_SNAPSHOT_ROW_LIMIT = int(os.getenv('INGESTION_ARCHIVE_SNAPSHOT_ROW_LIMIT', '1000'))
+INGESTION_DELETE_BATCH_SIZE = int(os.getenv('INGESTION_DELETE_BATCH_SIZE', '1000'))
 INGESTION_MAX_ROWS = int(os.getenv('INGESTION_MAX_ROWS', '10000000'))
 MLOPS_FEATURE_SNAPSHOT_BATCH_SIZE = int(
     os.getenv('MLOPS_FEATURE_SNAPSHOT_BATCH_SIZE', '1000')
@@ -502,6 +503,8 @@ if INGESTION_MAX_REPORTED_ERRORS < 1:
     raise ImproperlyConfigured('INGESTION_MAX_REPORTED_ERRORS must be positive.')
 if INGESTION_ARCHIVE_SNAPSHOT_ROW_LIMIT < 1:
     raise ImproperlyConfigured('INGESTION_ARCHIVE_SNAPSHOT_ROW_LIMIT must be positive.')
+if INGESTION_DELETE_BATCH_SIZE < 1:
+    raise ImproperlyConfigured('INGESTION_DELETE_BATCH_SIZE must be positive.')
 if INGESTION_MAX_ROWS < 1:
     raise ImproperlyConfigured('INGESTION_MAX_ROWS must be positive.')
 if MLOPS_FEATURE_SNAPSHOT_BATCH_SIZE < 1:

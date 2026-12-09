@@ -393,6 +393,8 @@ urlpatterns = [
     path('api/v1/risk/remediations/<uuid:id>/state/', views.update_slow_moving_remediation),
     path('api/v1/risk/quality', views.get_slow_moving_quality, name='get_slow_moving_quality_v1'),
     path('api/v1/risk/quality/', views.get_slow_moving_quality),
+    path('api/v1/risk/assessments/<uuid:id>/temporal-research', views.get_temporal_research_evidence, name='get_temporal_research_evidence_v1'),
+    path('api/v1/risk/assessments/<uuid:id>/temporal-research/', views.get_temporal_research_evidence),
     path('api/v1/risk/dispositions', views.record_slow_moving_disposition, name='record_slow_moving_disposition_v1'),
 
     # ── Module 03 Analytics: M3-08 Risk Monitoring & Validation ──

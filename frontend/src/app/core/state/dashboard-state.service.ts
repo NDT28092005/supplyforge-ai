@@ -73,6 +73,14 @@ export class DashboardStateService {
     this.persist({ ...this.state, hasData });
   }
 
+  invalidateData(hasData = true) {
+    this.persist({
+      ...this.state,
+      dashboardData: null,
+      hasData,
+    });
+  }
+
   reset() {
     try {
       sessionStorage.removeItem(STORAGE_KEY);

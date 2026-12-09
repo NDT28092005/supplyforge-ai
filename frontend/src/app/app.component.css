@@ -27,6 +27,53 @@
   padding: clamp(1rem, 2.4vw, 2rem);
 }
 
+.import-update-notice {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 55;
+  width: min(28rem, calc(100vw - 2rem));
+  border: 1px solid #a7f3d0;
+  border-radius: 0.75rem;
+  background: #f0fdf4;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  color: #14532d;
+  padding: 0.9rem 1rem;
+  font-size: 0.875rem;
+}
+
+.import-update-notice.is-error {
+  border-color: #fecaca;
+  background: #fff7f7;
+  color: #991b1b;
+}
+
+.import-update-notice p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.import-update-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.import-update-actions button {
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  padding: 0.4rem 0.65rem;
+}
+
+.import-update-actions .notice-dismiss {
+  border-color: transparent;
+}
+
 @media (max-width: 768px) {
   .app-main--sidebar-open,
   .app-main--sidebar-collapsed {

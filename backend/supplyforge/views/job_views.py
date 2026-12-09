@@ -7,6 +7,7 @@ cancellation, retry, and upload job creation.
 
 import logging
 import hashlib
+from django.conf import settings
 from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -209,6 +210,12 @@ def initiate_s3_multipart_upload(request):
             'code': 'UNAUTHENTICATED',
         }, status=status.HTTP_401_UNAUTHORIZED)
 
+    # The local Docker stack deliberately uses a proxy upload backed by the
+    # shared ingestion volume. Returning an explicit capability response lets
+    # the browser choose that route without first issuing an expected 400.
+    if str(getattr(settings, 'STORAGE_BACKEND', 'local')).lower() != 's3':
+        return Response({'uploadMode': 'API_PROXY'}, status=status.HTTP_200_OK)
+
     data = request.data
     client_key = request.headers.get('Idempotency-Key') or data.get('idempotencyKey', '')
     try:
@@ -283,12 +290,31 @@ def list_jobs(request):
             'code': 'UNAUTHENTICATED',
         }, status=status.HTTP_401_UNAUTHORIZED)
     active_only = str(request.query_params.get('active_only', '')).lower() in {'1', 'true', 'yes'}
+    history_only = str(request.query_params.get('history_only', '')).lower() in {'1', 'true', 'yes'}
+    if active_only and history_only:
+        return Response({
+            'error': 'Chỉ chọn một phạm vi danh sách: đang xử lý hoặc lịch sử.',
+            'code': 'INVALID_JOB_SCOPE',
+        }, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        page = max(1, int(request.query_params.get('page', 1)))
+        page_size = min(100, max(1, int(request.query_params.get('pageSize', request.query_params.get('page_size', 20)))))
+    except (TypeError, ValueError):
+        return Response({
+            'error': 'page và pageSize phải là số nguyên hợp lệ.',
+            'code': 'INVALID_PAGINATION',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
     jobs_query = BackgroundJob.objects.filter(workspace=workspace).select_related(
         'ingestion_session__dataset_version_record',
     )
     if active_only:
         jobs_query = jobs_query.filter(status__in=['PENDING', 'RUNNING', 'CANCEL_REQUESTED'])
-    jobs = jobs_query.order_by('-created_at')[:50]
+    elif history_only:
+        jobs_query = jobs_query.filter(status__in=['COMPLETED', 'FAILED', 'CANCELLED'])
+    total_items = jobs_query.count()
+    offset = (page - 1) * page_size
+    jobs = jobs_query.order_by('-created_at')[offset:offset + page_size]
 
     data = []
     now = timezone.now()
@@ -312,6 +338,7 @@ def list_jobs(request):
 
         job_payload = {
             'jobId': str(job.id),
+            'sessionId': str(sess.id) if sess else None,
             'jobType': job.job_type,
             'status': job.status,
             'currentStage': job.current_stage,
@@ -322,6 +349,7 @@ def list_jobs(request):
                 'originalFilename': filename,
                 'fileSizeBytes': filesize,
             },
+            'sessionType': sess.session_type if sess else None,
             'createdAt': job.created_at.isoformat(),
             'updatedAt': job.updated_at.isoformat() if job.updated_at else None,
             'completedAt': job.completed_at.isoformat() if job.completed_at else None,
@@ -332,7 +360,19 @@ def list_jobs(request):
         job_payload.update(_execution_metadata(job))
         data.append(job_payload)
 
-    return Response({'jobs': data, 'activeOnly': active_only}, status=status.HTTP_200_OK)
+    return Response({
+        'jobs': data,
+        'activeOnly': active_only,
+        'historyOnly': history_only,
+        'pagination': {
+            'page': page,
+            'pageSize': page_size,
+            'totalItems': total_items,
+            'totalPages': (total_items + page_size - 1) // page_size,
+            'hasNext': offset + page_size < total_items,
+            'hasPrevious': page > 1,
+        },
+    }, status=status.HTTP_200_OK)
 
 
 @api_view(['GET'])
@@ -360,6 +400,7 @@ def get_job_status(request, job_id):
 
     payload = {
         'jobId': str(job.id),
+        'sessionId': str(sess.id) if sess else None,
         'jobType': job.job_type,
         'status': job.status,
         'currentStage': job.current_stage,
@@ -370,6 +411,7 @@ def get_job_status(request, job_id):
             'originalFilename': filename,
             'fileSizeBytes': filesize,
         },
+        'sessionType': sess.session_type if sess else None,
         'createdAt': job.created_at.isoformat(),
         'updatedAt': job.updated_at.isoformat(),
         'completedAt': job.completed_at.isoformat() if job.completed_at else None,

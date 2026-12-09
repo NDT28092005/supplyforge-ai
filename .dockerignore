@@ -24,6 +24,14 @@ frontend/.next/
 
 # Generated runtime data and local databases
 data/
+# The primary risk model has an immutable, compact feature-store snapshot.
+# Include only its declared serving inputs; all other generated datasets stay
+# outside the Docker build context.
+!data/
+!data/data/
+!data/data/processed/
+!data/data/processed/gold_feature_store.parquet
+!data/data/processed/gold_feature_store_metadata.json
 uploads/
 tmp/
 reports/

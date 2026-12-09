@@ -1,6 +1,8 @@
 export const environment = {
   production: false,
-  // Local development must use the local backend so the UI and API run the
-  // same revision of the ingestion workflow.
-  apiUrl: 'http://127.0.0.1:8080'
+  // Use the same origin in every browser build. Docker Nginx proxies `/api`
+  // to the stack's backend; `proxy.conf.json` provides the equivalent route
+  // for `ng serve`. This prevents a deployed UI from calling a hard-coded
+  // backend URL from a different environment.
+  apiUrl: ''
 };

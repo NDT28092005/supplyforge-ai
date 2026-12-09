@@ -1,6 +1,6 @@
 from django.test import TestCase
 from supplyforge.models import Workspace, BackgroundJob, IngestionSession
-from supplyforge.tasks import run_import_pipeline
+from supplyforge.tasks import _stage_finalize, run_import_pipeline
 
 
 class BackgroundJobTestCase(TestCase):
@@ -36,3 +36,26 @@ class BackgroundJobTestCase(TestCase):
 
         self.job.refresh_from_db()
         self.assertEqual(self.job.status, "CANCELLED")
+
+    def test_finalization_persists_import_summary_for_completed_job(self):
+        """The queue/status API must retain the totals after the worker exits."""
+        self.session.total_rows = 12
+        self.session.save(update_fields=['total_rows'])
+
+        _stage_finalize(self.job, {
+            'import_result': {'rows_valid': 10},
+            'dataset_version': 'v1.0',
+            'data_as_of': '2026-10-29T16:59:59+00:00',
+            'lake_reconciliation': {'status': 'MATCHED'},
+        })
+
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.result_summary_json, {
+            'rowsProcessed': 12,
+            'rowsValid': 10,
+            'session_id': str(self.session.id),
+            'filename': 'test_sales.csv',
+            'datasetVersion': 'v1.0',
+            'dataAsOf': '2026-10-29T16:59:59+00:00',
+            'reconciliation': {'status': 'MATCHED'},
+        })

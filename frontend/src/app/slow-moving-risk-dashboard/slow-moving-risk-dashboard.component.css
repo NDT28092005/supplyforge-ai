@@ -74,6 +74,24 @@
   box-shadow: none;
 }
 
+/* Research evidence stays visibly separate from the merchant action queue. */
+.temporal-research-panel {
+  background: #f7faf8;
+  border-color: #c9ddd2;
+  box-shadow: none;
+}
+
+.temporal-research-badge {
+  align-self: flex-start;
+  border: 1px solid #bdd4c6;
+  border-radius: 0.375rem;
+  background: #edf6f0;
+  color: #315d42;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
 .risk-evidence-panel :is(.uppercase, [class*='tracking-']) {
   letter-spacing: 0 !important;
   text-transform: none !important;

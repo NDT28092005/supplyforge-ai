@@ -82,6 +82,17 @@
     </div>
   </main>
 
+  <div *ngIf="importUpdates.notice$ | async as importNotice"
+    class="import-update-notice" [class.is-error]="importNotice.kind === 'error'" role="status" aria-live="polite">
+    <p>{{ importNotice.message }}</p>
+    <div class="import-update-actions">
+      <button type="button" (click)="openImportNotice(importNotice)">
+        {{ importNotice.kind === 'error' ? 'Xem kết quả kiểm tra' : 'Xem dữ liệu' }}
+      </button>
+      <button type="button" class="notice-dismiss" (click)="importUpdates.clear()">Đóng</button>
+    </div>
+  </div>
+
   <!-- Persistent Copilot Assistant Widget -->
   <app-copilot-widget *ngIf="!isAuthRoute" [contextSku]="dashboardState.state.selectedSkuId"
     [activeStage]="currentRoute"></app-copilot-widget>

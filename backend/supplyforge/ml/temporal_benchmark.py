@@ -57,6 +57,7 @@ from supplyforge.ml.temporal_operating_mode import (
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 CONTRACT_PATH = PROJECT_ROOT / "config" / "temporal_demand_risk_feature_contract.json"
 GROUND_TRUTH_CONTRACT_PATH = PROJECT_ROOT / "config" / "temporal_demand_risk_ground_truth_contract.json"
+UNCERTAINTY_CONTRACT_PATH = PROJECT_ROOT / "config" / "temporal_demand_risk_uncertainty_contract.json"
 RISK_CLASSES = ("CRITICAL", "HIGH_RISK", "MEDIUM_RISK", "LOW_RISK")
 RISK_TO_CODE = {label: code for code, label in enumerate(RISK_CLASSES)}
 VALID_STATUSES = {"COMPLETED", "SHIPPED"}
@@ -142,6 +143,39 @@ def load_ground_truth_contract(path: Path = GROUND_TRUTH_CONTRACT_PATH) -> dict[
         raise ValueError("Ground-truth DRR denominator floor must be positive")
     if not 0 < float(alternative.get("high_risk_drr_max", 0)) < float(alternative.get("medium_risk_drr_max", 0)):
         raise ValueError("Ground-truth DRR thresholds must be increasing positive values")
+    return contract
+
+
+def load_uncertainty_contract(path: Path = UNCERTAINTY_CONTRACT_PATH) -> dict[str, Any]:
+    """Load the fixed, chronological split-conformal evaluation policy."""
+    if not path.is_file():
+        raise FileNotFoundError(f"Temporal uncertainty contract not found: {path}")
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    required = {
+        "schema_version", "method", "target_coverage", "nonconformity",
+        "prediction_set_rule", "validation_partition", "minimum_calibration_examples",
+        "research_only",
+    }
+    missing = sorted(required.difference(contract))
+    if missing:
+        raise ValueError(f"Temporal uncertainty contract is missing keys: {missing}")
+    if contract["schema_version"] != "temporal-demand-uncertainty-v1":
+        raise ValueError("Unsupported temporal uncertainty contract schema")
+    if contract["method"] != "split_conformal_multiclass":
+        raise ValueError("Temporal uncertainty contract must use split_conformal_multiclass")
+    coverage = float(contract["target_coverage"])
+    if not 0 < coverage < 1:
+        raise ValueError("Temporal uncertainty target_coverage must be in (0, 1)")
+    partition = contract["validation_partition"]
+    selection_count = int(partition.get("selection_cutoff_count", 0))
+    calibration_count = int(partition.get("calibration_cutoff_count", 0))
+    required_count = int(partition.get("required_validation_cutoff_count", 0))
+    if selection_count < 1 or calibration_count < 1 or required_count != selection_count + calibration_count:
+        raise ValueError("Temporal uncertainty validation partition is invalid")
+    if int(contract["minimum_calibration_examples"]) < 1:
+        raise ValueError("Temporal uncertainty minimum_calibration_examples must be positive")
+    if contract["research_only"] is not True:
+        raise ValueError("Temporal uncertainty contract must remain research-only")
     return contract
 
 
@@ -571,6 +605,106 @@ def metrics_for_predictions(y_true: np.ndarray, probabilities: np.ndarray) -> di
         metrics[f"recall_{label}"] = float(recall[index])
         metrics[f"f1_{label}"] = float(f1[index])
     return metrics
+
+
+def chronological_validation_partition(
+    validation_cutoffs: list[pd.Timestamp], uncertainty_contract: dict[str, Any],
+) -> tuple[list[pd.Timestamp], list[pd.Timestamp]]:
+    """Split validation dates before fitting any candidate calibrator.
+
+    The contract records the exact count so a rerun cannot silently let model
+    selection inspect labels later used to quantify uncertainty.
+    """
+    ordered = sorted(pd.Timestamp(value) for value in validation_cutoffs)
+    partition = uncertainty_contract["validation_partition"]
+    required_count = int(partition["required_validation_cutoff_count"])
+    if len(ordered) != required_count:
+        raise ValueError(
+            "Temporal uncertainty contract requires "
+            f"{required_count} validation cutoffs; benchmark produced {len(ordered)}."
+        )
+    selection_count = int(partition["selection_cutoff_count"])
+    return ordered[:selection_count], ordered[selection_count:]
+
+
+def split_conformal_qhat(
+    probabilities: np.ndarray, y_true: np.ndarray, target_coverage: float,
+) -> float:
+    """Return the finite-sample split-conformal threshold for four classes."""
+    if probabilities.ndim != 2 or probabilities.shape[1] != len(RISK_CLASSES):
+        raise ValueError("Split-conformal probabilities must have one column per risk class")
+    labels = np.asarray(y_true, dtype=int)
+    if len(labels) != len(probabilities) or not len(labels):
+        raise ValueError("Split-conformal calibration requires aligned non-empty labels")
+    if np.any(labels < 0) or np.any(labels >= len(RISK_CLASSES)):
+        raise ValueError("Split-conformal calibration labels are outside the risk class range")
+    scores = 1.0 - probabilities[np.arange(len(labels)), labels]
+    rank = min(len(scores), int(np.ceil((len(scores) + 1) * float(target_coverage))))
+    return float(np.sort(scores)[rank - 1])
+
+
+def split_conformal_prediction_sets(probabilities: np.ndarray, q_hat: float) -> list[list[str]]:
+    """Build a deterministic non-empty class set for each probability row."""
+    if not 0 <= float(q_hat) <= 1:
+        raise ValueError("Split-conformal q_hat must be in [0, 1]")
+    threshold = 1.0 - float(q_hat)
+    sets: list[list[str]] = []
+    for row in probabilities:
+        included = [label for index, label in enumerate(RISK_CLASSES) if float(row[index]) + 1e-12 >= threshold]
+        if not included:
+            included = [RISK_CLASSES[int(np.argmax(row))]]
+        sets.append(included)
+    return sets
+
+
+def wilson_interval(successes: int, total: int, z: float = 1.959963984540054) -> tuple[float | None, float | None]:
+    """Return a stable two-sided Wilson interval without an IID claim."""
+    if total <= 0:
+        return None, None
+    proportion = successes / total
+    denominator = 1 + (z ** 2 / total)
+    centre = (proportion + z ** 2 / (2 * total)) / denominator
+    radius = z * np.sqrt((proportion * (1 - proportion) / total) + z ** 2 / (4 * total ** 2)) / denominator
+    return float(max(0.0, centre - radius)), float(min(1.0, centre + radius))
+
+
+def conformal_metrics(
+    frame: pd.DataFrame, probabilities: np.ndarray, q_hat: float,
+) -> tuple[pd.DataFrame, dict[str, Any], pd.DataFrame]:
+    """Build held-out coverage evidence, including decision-date slices."""
+    prediction_sets = split_conformal_prediction_sets(probabilities, q_hat)
+    labels = frame["risk_label"].to_numpy(dtype=int)
+    covered = np.array([RISK_CLASSES[label] in classes for label, classes in zip(labels, prediction_sets)], dtype=bool)
+    sizes = np.array([len(classes) for classes in prediction_sets], dtype=int)
+    output = frame[["cutoff", "sku", "product_name", "risk_label"]].copy()
+    output["actual_risk_class"] = output["risk_label"].map(dict(enumerate(RISK_CLASSES)))
+    output["prediction_set"] = ["|".join(classes) for classes in prediction_sets]
+    output["set_size"] = sizes
+    output["covered"] = covered
+    lower, upper = wilson_interval(int(covered.sum()), len(covered))
+    per_cutoff = []
+    for cutoff in sorted(frame["cutoff"].unique()):
+        mask = frame["cutoff"].eq(cutoff).to_numpy()
+        cutoff_covered = covered[mask]
+        cutoff_lower, cutoff_upper = wilson_interval(int(cutoff_covered.sum()), len(cutoff_covered))
+        per_cutoff.append({
+            "cutoff": pd.Timestamp(cutoff).date().isoformat(),
+            "evaluated_skus": int(len(cutoff_covered)),
+            "empirical_coverage": float(cutoff_covered.mean()),
+            "coverage_wilson_lower": cutoff_lower,
+            "coverage_wilson_upper": cutoff_upper,
+            "mean_set_size": float(sizes[mask].mean()),
+            "ambiguous_set_share": float((sizes[mask] > 1).mean()),
+        })
+    metrics = {
+        "evaluated_skus": int(len(covered)),
+        "empirical_coverage": float(covered.mean()),
+        "coverage_wilson_lower": lower,
+        "coverage_wilson_upper": upper,
+        "mean_set_size": float(sizes.mean()),
+        "ambiguous_set_share": float((sizes > 1).mean()),
+    }
+    return output, metrics, pd.DataFrame(per_cutoff)
 
 
 def recent_60d_rule(snapshots: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -1217,6 +1351,7 @@ def write_summary(
     baseline_comparison: dict[str, dict[str, float]],
     contract: dict[str, Any],
     ground_truth_summary: dict[str, Any],
+    uncertainty: dict[str, Any],
 ) -> None:
     selected_validation = validation_results.loc[validation_results["model"] == selected_name].iloc[0]
     lines = [
@@ -1250,6 +1385,17 @@ def write_summary(
         f"- High-risk recall: {selected_test['high_risk_recall']:.4f}; precision: {selected_test['high_risk_precision']:.4f}; PR-AUC: {selected_test['high_risk_pr_auc']:.4f}.",
         f"- Operational top 5%: Precision@5%={selected_test['precision_at_5pct']:.4f}; Recall@5%={selected_test['recall_at_5pct']:.4f}.",
         f"- Raw probability quality: Brier={selected_test['high_risk_brier']:.4f}, ECE={selected_test['high_risk_ece']:.4f}. Isotonic calibration trained on validation yields test Brier={calibration['brier']:.4f}, ECE={calibration['ece']:.4f}.",
+        "",
+        "## Uncertainty evidence (research only)",
+        "",
+        f"- Method: split-conformal multiclass at target coverage {uncertainty['target_coverage']:.0%}; q-hat={uncertainty['q_hat']:.4f}.",
+        f"- Held-out empirical coverage: {uncertainty['held_out_test']['empirical_coverage']:.4f} "
+        f"(Wilson 95% CI {uncertainty['held_out_test']['coverage_wilson_lower']:.4f}-"
+        f"{uncertainty['held_out_test']['coverage_wilson_upper']:.4f}).",
+        f"- Mean prediction-set size: {uncertainty['held_out_test']['mean_set_size']:.3f}; "
+        f"ambiguous-set share: {uncertainty['held_out_test']['ambiguous_set_share']:.4f}.",
+        "- Selection uses the earliest validation cutoffs; calibration uses later validation cutoffs; held-out test never changes either choice.",
+        "- This is temporal empirical evidence, not a guarantee under future distribution shift and not a merchant action recommendation.",
         "",
         "## Comparison with recent-sales rule",
         "",
@@ -1316,12 +1462,19 @@ def main(argv: list[str] | None = None) -> int:
         default="balanced",
         help="Declared decision posture from the operating-mode policy (default: balanced)",
     )
+    parser.add_argument(
+        "--uncertainty-contract",
+        type=Path,
+        default=UNCERTAINTY_CONTRACT_PATH,
+        help="Versioned split-conformal uncertainty policy for research-only SHADOW evidence",
+    )
     args = parser.parse_args(argv)
     if not args.source.is_file():
         raise FileNotFoundError(f"Missing source ZIP: {args.source}")
     contract = load_feature_contract(args.feature_contract.resolve())
     ground_truth_contract = load_ground_truth_contract(args.ground_truth_contract.resolve())
     operating_mode_policy = load_operating_mode_policy(args.operating_mode_policy.resolve())
+    uncertainty_contract = load_uncertainty_contract(args.uncertainty_contract.resolve())
     if args.operating_mode not in operating_mode_policy["modes"]:
         available_modes = ", ".join(sorted(operating_mode_policy["modes"]))
         raise ValueError(f"Unknown --operating-mode {args.operating_mode!r}; available modes: {available_modes}")
@@ -1379,22 +1532,39 @@ def main(argv: list[str] | None = None) -> int:
     train = snapshots.loc[snapshots["split"] == "train"]
     validation = snapshots.loc[snapshots["split"] == "validation"]
     test = snapshots.loc[snapshots["split"] == "test"]
+    selection_cutoffs, calibration_cutoffs = chronological_validation_partition(
+        validation_cutoffs, uncertainty_contract,
+    )
+    selection_validation = validation.loc[validation["cutoff"].isin(selection_cutoffs)]
+    calibration_validation = validation.loc[validation["cutoff"].isin(calibration_cutoffs)]
+    if len(calibration_validation) < int(uncertainty_contract["minimum_calibration_examples"]):
+        raise ValueError(
+            "Split-conformal calibration has too few examples: "
+            f"{len(calibration_validation)} < {uncertainty_contract['minimum_calibration_examples']}"
+        )
+    write_json(output_dir / "uncertainty_validation_partition.json", {
+        "schema_version": uncertainty_contract["schema_version"],
+        "selection_cutoffs": [cutoff.date().isoformat() for cutoff in selection_cutoffs],
+        "calibration_cutoffs": [cutoff.date().isoformat() for cutoff in calibration_cutoffs],
+        "selection_rows": int(len(selection_validation)),
+        "calibration_rows": int(len(calibration_validation)),
+    })
     log(f"Snapshots train/validation/test: {len(train):,}/{len(validation):,}/{len(test):,}")
     candidates = model_candidates()
     validation_rows: list[dict[str, Any]] = []
     fitted_models: dict[str, Any] = {}
 
-    baseline_validation_predicted, baseline_validation_probabilities = recent_60d_rule(validation)
+    baseline_validation_predicted, baseline_validation_probabilities = recent_60d_rule(selection_validation)
     validation_rows.append(
         {
             "model": "Recent60Rule",
             "model_family": "DETERMINISTIC_BASELINE",
-            **metrics_for_predictions(validation["risk_label"].to_numpy(), baseline_validation_probabilities),
+            **metrics_for_predictions(selection_validation["risk_label"].to_numpy(), baseline_validation_probabilities),
         }
     )
     write_prediction_table(
         output_dir / "recent60_rule_validation_predictions.csv",
-        validation,
+        selection_validation,
         baseline_validation_probabilities,
         baseline_validation_predicted,
     )
@@ -1402,20 +1572,20 @@ def main(argv: list[str] | None = None) -> int:
         {
             "cutoff": pd.Timestamp(cutoff).date().isoformat(),
             **metrics_for_predictions(
-                validation.loc[validation["cutoff"].eq(cutoff), "risk_label"].to_numpy(),
-                baseline_validation_probabilities[validation["cutoff"].eq(cutoff).to_numpy()],
+                selection_validation.loc[selection_validation["cutoff"].eq(cutoff), "risk_label"].to_numpy(),
+                baseline_validation_probabilities[selection_validation["cutoff"].eq(cutoff).to_numpy()],
             ),
         }
-        for cutoff in sorted(validation["cutoff"].unique())
+        for cutoff in sorted(selection_validation["cutoff"].unique())
     ])
     baseline_validation_per_cutoff.to_csv(output_dir / "recent60_rule_validation_per_cutoff.csv", index=False)
     for name, candidate in candidates.items():
         log(f"Fitting {name} on temporal train set")
         model = clone(candidate)
         model.fit(train[feature_columns], train["risk_label"])
-        probabilities = align_proba(model, validation[feature_columns])
+        probabilities = align_proba(model, selection_validation[feature_columns])
         validation_rows.append(
-            {"model": name, "model_family": "ML_CANDIDATE", **metrics_for_predictions(validation["risk_label"].to_numpy(), probabilities)}
+            {"model": name, "model_family": "ML_CANDIDATE", **metrics_for_predictions(selection_validation["risk_label"].to_numpy(), probabilities)}
         )
         fitted_models[name] = model
     validation_benchmark = pd.DataFrame(validation_rows).sort_values(
@@ -1493,11 +1663,12 @@ def main(argv: list[str] | None = None) -> int:
         "balanced_accuracy": bootstrap_cutoff_ci(per_cutoff, "balanced_accuracy"),
     }
 
-    validation_probability = align_proba(selected_train_model, validation[feature_columns])[:, 0] + align_proba(selected_train_model, validation[feature_columns])[:, 1]
-    validation_high_risk = np.isin(validation["risk_label"].to_numpy(), [0, 1]).astype(int)
+    calibration_probabilities = align_proba(selected_train_model, calibration_validation[feature_columns])
+    calibration_probability = calibration_probabilities[:, 0] + calibration_probabilities[:, 1]
+    calibration_high_risk = np.isin(calibration_validation["risk_label"].to_numpy(), [0, 1]).astype(int)
     test_high_risk = np.isin(test["risk_label"].to_numpy(), [0, 1]).astype(int)
     calibrator = IsotonicRegression(out_of_bounds="clip")
-    calibrator.fit(validation_probability, validation_high_risk)
+    calibrator.fit(calibration_probability, calibration_high_risk)
     calibrated_test_probability = calibrator.transform(selected_probabilities[:, 0] + selected_probabilities[:, 1])
     calibration_metrics = {
         "brier": float(brier_score_loss(test_high_risk, calibrated_test_probability)),
@@ -1512,6 +1683,36 @@ def main(argv: list[str] | None = None) -> int:
     )
     calibration_table.to_csv(output_dir / "selected_model_calibration_test.csv", index=False)
 
+    q_hat = split_conformal_qhat(
+        calibration_probabilities,
+        calibration_validation["risk_label"].to_numpy(dtype=int),
+        float(uncertainty_contract["target_coverage"]),
+    )
+    conformal_predictions, conformal_test_metrics, conformal_per_cutoff = conformal_metrics(
+        test, selected_probabilities, q_hat,
+    )
+    conformal_predictions.to_csv(output_dir / "selected_model_conformal_test_predictions.csv", index=False)
+    conformal_per_cutoff.to_csv(output_dir / "selected_model_conformal_per_cutoff.csv", index=False)
+    conformal_artifact = {
+        "schema_version": uncertainty_contract["schema_version"],
+        "method": uncertainty_contract["method"],
+        "target_coverage": float(uncertainty_contract["target_coverage"]),
+        "nonconformity": uncertainty_contract["nonconformity"],
+        "prediction_set_rule": uncertainty_contract["prediction_set_rule"],
+        "q_hat": q_hat,
+        "class_order": list(RISK_CLASSES),
+        "calibration": {
+            "cutoffs": [cutoff.date().isoformat() for cutoff in calibration_cutoffs],
+            "examples": int(len(calibration_validation)),
+            "minimum_examples": int(uncertainty_contract["minimum_calibration_examples"]),
+        },
+        "selection_cutoffs": [cutoff.date().isoformat() for cutoff in selection_cutoffs],
+        "held_out_test": conformal_test_metrics,
+        "interpretation": uncertainty_contract.get("interpretation"),
+    }
+    conformal_artifact_path = output_dir / "conformal_prediction_set.json"
+    write_json(conformal_artifact_path, conformal_artifact)
+
     importance = feature_importance(selected_train_model, feature_columns)
     importance.to_csv(output_dir / "selected_model_feature_importance.csv", index=False)
     source_hash = file_sha256(args.source)
@@ -1524,6 +1725,7 @@ def main(argv: list[str] | None = None) -> int:
     contract_hash = file_sha256(args.feature_contract.resolve())
     ground_truth_contract_hash = file_sha256(args.ground_truth_contract.resolve())
     operating_mode_policy_hash = file_sha256(args.operating_mode_policy.resolve())
+    uncertainty_contract_hash = file_sha256(args.uncertainty_contract.resolve())
     manifest = {
         "artifact_status": "EVALUATION_CANDIDATE_ONLY",
         "feature_contract": {
@@ -1536,6 +1738,10 @@ def main(argv: list[str] | None = None) -> int:
         "artifacts": {
             "model": {"path": candidate_model_path.name, "sha256": file_sha256(candidate_model_path)},
             "high_risk_calibrator": {"path": calibrator_path.name, "sha256": file_sha256(calibrator_path)},
+            "conformal_prediction_set": {
+                "path": conformal_artifact_path.name,
+                "sha256": file_sha256(conformal_artifact_path),
+            },
         },
         "source": {
             "path": str(args.source.resolve()),
@@ -1588,6 +1794,19 @@ def main(argv: list[str] | None = None) -> int:
         "test_metrics": test_benchmark.to_dict(orient="records"),
         "selected_test_metrics": selected_test_metrics,
         "calibration_metrics": calibration_metrics,
+        "uncertainty": {
+            "contract": {
+                "schema_version": uncertainty_contract["schema_version"],
+                "path": str(args.uncertainty_contract.resolve()),
+                "sha256": uncertainty_contract_hash,
+            },
+            "artifact": conformal_artifact,
+            "test_artifacts": {
+                "predictions": "selected_model_conformal_test_predictions.csv",
+                "per_cutoff": "selected_model_conformal_per_cutoff.csv",
+            },
+            "research_only": True,
+        },
         "bootstrap_cutoff_ci": {metric: {"lower": values[0], "upper": values[1]} for metric, values in ci.items()},
         "recent60_rule": {
             "definition": "Classify from prior 60-day fulfilled quantity using the same 0/1-5/6-25/>25 thresholds.",
@@ -1616,6 +1835,7 @@ def main(argv: list[str] | None = None) -> int:
         paired_comparison,
         contract,
         ground_truth_summary,
+        conformal_artifact,
     )
     log(f"Completed. Results: {output_dir}")
     return 0

@@ -41,6 +41,8 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
   loadingSkus: boolean = false;
   loadingProfile: boolean = false;
   profileLoadError = '';
+  sessionStatus = '';
+  sessionError = '';
   isProceeding = false;
   analysisError = '';
   private sessionUnavailable = false;
@@ -66,6 +68,7 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
 
     this.normalizeProfileData();
     if (this.sessionId) {
+      this.loadSessionStatus();
       this.loadProfile();
       this.loadSkuProfiles();
     }
@@ -74,6 +77,7 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     this.normalizeProfileData();
     if (changes['sessionId'] && this.sessionId) {
+      this.loadSessionStatus();
       this.loadProfile();
       this.loadSkuProfiles();
     }
@@ -138,6 +142,23 @@ export class DatasetProfileDashboardComponent implements OnInit, OnChanges {
         }
       });
     }
+  }
+
+  loadSessionStatus(): void {
+    if (!this.sessionId || this.sessionUnavailable) return;
+    this.apiService.getIngestionSession(this.sessionId).subscribe({
+      next: (session: any) => {
+        this.sessionStatus = session?.status || '';
+        this.sessionError = session?.errorMessage || '';
+        // The initial streaming profile remains useful when a later worker
+        // stage fails. Preserve it so this final import screen explains what
+        // was checked instead of marooning the user in the queue.
+        if (!this.profileData && session?.profile) this.profileData = session.profile;
+      },
+      error: (err: any) => {
+        if (this.isSessionMissingError(err)) this.resetMissingSession();
+      },
+    });
   }
 
   loadSkuProfiles(): void {

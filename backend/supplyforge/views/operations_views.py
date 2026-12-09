@@ -318,11 +318,32 @@ class ProcurementPortfolioView(APIView):
             limit = _integer(raw_limit, 'limit', minimum=1)
             if limit > ProcurementPlanningService.MAX_PORTFOLIO_SKUS:
                 raise ValueError(f'limit phải từ 1 đến {ProcurementPlanningService.MAX_PORTFOLIO_SKUS}.')
+            page = _integer(request.query_params.get('page') or 1, 'page', minimum=1)
+            page_size = _integer(request.query_params.get('page_size') or 25, 'page_size', minimum=1)
+            if page_size > 100:
+                raise ValueError('page_size phải từ 1 đến 100.')
         except ValueError as exc:
             return Response({'error': {'code': 'INVALID_PORTFOLIO_REQUEST', 'message': str(exc)}}, status=status.HTTP_400_BAD_REQUEST)
         payload = ProcurementPlanningService.plan_portfolio(
             workspace_id=_workspace_id(request), horizon_days=horizon_days, limit=limit,
         )
+        # The planning run persists the complete, auditable portfolio.  The
+        # interactive response only returns one page so a 500-SKU merchant
+        # list does not become a 500-card browser render.
+        all_items = payload.get('items') or []
+        total_items = len(all_items)
+        offset = (page - 1) * page_size
+        sections = payload.pop('sections', {}) or {}
+        payload['items'] = all_items[offset:offset + page_size]
+        payload['stateCounts'] = {key: len(value or []) for key, value in sections.items()}
+        payload['pagination'] = {
+            'page': page,
+            'pageSize': page_size,
+            'totalItems': total_items,
+            'totalPages': (total_items + page_size - 1) // page_size,
+            'hasNext': offset + page_size < total_items,
+            'hasPrevious': page > 1,
+        }
         return Response(payload)
 
 

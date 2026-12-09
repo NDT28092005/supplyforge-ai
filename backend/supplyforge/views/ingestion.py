@@ -245,9 +245,23 @@ def ingestion_upload(request):
         if profile.validation and profile.validation.get('status') == 'REJECT':
             errors = profile.validation.get('errors', [])
             error_msg = "; ".join(errors) if errors else "File CSV không hợp lệ."
+            # Preserve the actual validation report for the final wizard
+            # screen.  A rejected file is still useful evidence: the user
+            # should see what failed instead of being sent to a blank queue.
+            session.total_rows = profile.total_rows
+            session.total_columns = profile.total_columns
+            session.headers_json = profile.headers
+            session.column_types_json = profile.column_types
+            session.missing_values_json = profile.missing_values
+            session.preview_rows_json = profile.preview_rows
+            session.dataset_profile_json = profile.to_dict()
             session.status = 'REJECTED'
             session.error_message = error_msg
-            session.save(update_fields=['status', 'error_message', 'updated_at'])
+            session.save(update_fields=[
+                'total_rows', 'total_columns', 'headers_json', 'column_types_json',
+                'missing_values_json', 'preview_rows_json', 'dataset_profile_json',
+                'status', 'error_message', 'updated_at',
+            ])
             return Response({
                 'sessionId': str(session.id),
                 'status': 'REJECT',
@@ -282,30 +296,17 @@ def ingestion_upload(request):
         session.status = 'PROFILED'
         session.save()
 
-        # NFR-IMP-001 & NFR-IMP-003: Acceptance latency measurement & auto async threshold check
+        # The upload/profile stage stays in the import wizard for every file.
+        # Size may recommend background processing later, but it must not
+        # bypass the merchant's mapping confirmation or redirect to Queue.
         sla_metrics = NFRManager.measure_acceptance_latency(start_time)
-        if NFRManager.should_dispatch_async(file_size):
-            session.status = 'QUEUED'
-            session.save(update_fields=['status', 'updated_at'])
-            return Response({
-                'sessionId': str(session.id),
-                'status': 'ACCEPTED',
-                'nfr_async_dispatched': True,
-                'acceptance_latency': sla_metrics,
-                'message': f'Dung lượng tệp ({humanize_bytes(file_size)}) vượt quá ngưỡng 10 MB. Tự động chuyển sang luồng xử lý bất đồng bộ (NFR-IMP-003).',
-                'file': {
-                    'originalFilename': session.original_filename,
-                    'fileSizeBytes': file_size,
-                    'fileSizeHuman': humanize_bytes(file_size),
-                },
-                'profile': profile.to_dict(),
-            }, status=status.HTTP_202_ACCEPTED)
-
-        # ── 5. Standard synchronous response for file <= 10 MB ────────
+        # ── 5. Profiled response.  An incremental import is queued only
+        # after POST /process-async receives the confirmed mapping. ─────
         return Response({
             'sessionId': str(session.id),
             'status': session.status,
             'acceptance_latency': sla_metrics,
+            'backgroundImportRecommended': NFRManager.should_dispatch_async(file_size),
             'file': {
                 'originalFilename': session.original_filename,
                 'fileSizeBytes': file_size,
@@ -822,39 +823,154 @@ def verify_tenant_context(request):
 def process_file_async(request):
     """
     POST /api/v2/ingestion/process-async (IR-012)
-    Asynchronous Import Job Queue returning HTTP 202 Accepted.
-    Does not hold HTTP request blocking while processing large CSV files.
+
+    Start a background import only after the uploaded session has been
+    profiled and the merchant has confirmed its column mapping.  This is
+    intentionally session based: the browser never uploads a second copy of
+    the CSV merely because the import itself is long running.
     """
     workspace, context_error = _require_tenant_context(request)
     if context_error:
         return context_error
+    workspace_error = _reject_client_workspace(request, workspace)
+    if workspace_error:
+        return workspace_error
+
     session_id = request.data.get('sessionId') or request.GET.get('sessionId')
-    if session_id and not IngestionSession.objects.filter(
-        id=session_id,
-        workspace_id=workspace.id,
-    ).exists():
+    if not session_id:
+        return Response({
+            'error': 'Cần chọn phiên dữ liệu đã được kiểm tra trước khi xử lý nền.',
+            'code': 'SESSION_ID_REQUIRED',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        session = IngestionSession.objects.get(id=session_id, workspace_id=workspace.id)
+    except (ValueError, IngestionSession.DoesNotExist):
         return Response({
             'error': 'Không tìm thấy phiên ingestion.',
             'code': 'SESSION_NOT_FOUND',
         }, status=status.HTTP_404_NOT_FOUND)
-    user_id = request.user_id
-    session_type = request.data.get('sessionType') or request.GET.get('sessionType', 'INITIAL')
 
-    from datetime import datetime
-    import_id = f"IMP-{datetime.now().strftime('%Y%m%d%H%M%S')}-001"
+    requested_session_type = request.data.get('sessionType') or request.GET.get('sessionType')
+    if requested_session_type and requested_session_type != session.session_type:
+        return Response({
+            'error': 'Chế độ import không khớp với phiên dữ liệu đã tải lên.',
+            'code': 'SESSION_TYPE_MISMATCH',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    # A fresh/initial dataset is intentionally completed in the existing
+    # wizard so the merchant sees its final validation result.  Only an
+    # incremental merge may enter the optional background queue; otherwise a
+    # direct API caller could bypass that visible review flow.
+    if session.session_type != 'INCREMENTAL':
+        return Response({
+            'error': 'Xử lý nền chỉ dùng cho phiên Bổ sung dữ liệu. Phiên nhập mới tiếp tục trong quy trình kiểm tra hiện tại.',
+            'code': 'ASYNC_INCREMENTAL_ONLY',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    if session.status == 'COMPLETED':
+        return Response({
+            'error': 'Phiên dữ liệu này đã được nhập. Hãy tải tệp mới nếu muốn cập nhật tiếp.',
+            'code': 'SESSION_ALREADY_COMPLETED',
+        }, status=status.HTTP_409_CONFLICT)
+    if not session.storage_path or not StorageBackend.exists(session.storage_path):
+        return Response({
+            'error': 'Tệp nguồn của phiên này không còn khả dụng. Vui lòng tải lại tệp CSV.',
+            'code': 'SOURCE_FILE_UNAVAILABLE',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    mapping_rule = request.data.get('mappingRule') or request.data.get('columnMapping') or {}
+    if isinstance(mapping_rule, str):
+        try:
+            mapping_rule = json.loads(mapping_rule)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return Response({
+                'error': 'Ánh xạ cột không đúng định dạng.',
+                'code': 'INVALID_MAPPING',
+            }, status=status.HTTP_400_BAD_REQUEST)
+    if not isinstance(mapping_rule, dict):
+        return Response({
+            'error': 'Ánh xạ cột không đúng định dạng.',
+            'code': 'INVALID_MAPPING',
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    headers = set(session.headers_json or [])
+    required_mapping_fields = {
+        'itemSku': 'Mã SKU',
+        'orderDate': 'Ngày giao dịch',
+        'stock': 'Số lượng',
+    }
+    missing = [label for key, label in required_mapping_fields.items() if not str(mapping_rule.get(key) or '').strip()]
+    invalid_headers = [
+        value for value in mapping_rule.values()
+        if isinstance(value, str) and value.strip() and value not in headers
+    ]
+    if missing or invalid_headers:
+        detail = []
+        if missing:
+            detail.append(f"thiếu {', '.join(missing)}")
+        if invalid_headers:
+            detail.append('có cột không thuộc tệp vừa tải lên')
+        return Response({
+            'error': f"Không thể bắt đầu nhập dữ liệu vì ánh xạ cột {'; '.join(detail)}.",
+            'code': 'INVALID_MAPPING',
+            'missingFields': missing,
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    # Save the human-confirmed mapping before a worker is dispatched.  The
+    # worker must never silently replace it with a heuristic suggestion.
+    normalized_mapping = {
+        key: value.strip() if isinstance(value, str) else value
+        for key, value in mapping_rule.items()
+        if isinstance(value, str) and value.strip()
+    }
+    session.column_mapping_json = normalized_mapping
+    session.error_code = None
+    session.error_message = None
+    session.save(update_fields=[
+        'column_mapping_json', 'error_code', 'error_message', 'updated_at',
+    ])
+
+    mapping_fingerprint = hashlib.sha256(
+        json.dumps(normalized_mapping, sort_keys=True, ensure_ascii=False).encode('utf-8')
+    ).hexdigest()[:24]
+    idempotency_key = f'{session.file_hash or session.id}:{workspace.id}:CSV_IMPORT:{mapping_fingerprint}'
+
+    from supplyforge.services.ingestion_jobs import (
+        ImportJobDispatchError,
+        create_or_get_import_job,
+        dispatch_import_job,
+    )
+
+    try:
+        job, created = create_or_get_import_job(session, idempotency_key)
+        if created:
+            dispatch_import_job(job)
+    except ImportJobDispatchError:
+        # The import has not published any data at this point.  Keep the
+        # session reviewable in the existing import flow rather than sending
+        # the merchant to a queue page with no useful recovery action.
+        session.status = 'FAILED'
+        session.error_code = 'QUEUE_UNAVAILABLE'
+        session.error_message = 'Không thể khởi động xử lý nền. Dữ liệu đang hiển thị chưa bị thay đổi.'
+        session.save(update_fields=['status', 'error_code', 'error_message', 'updated_at'])
+        return Response({
+            'error': session.error_message,
+            'code': 'QUEUE_UNAVAILABLE',
+            'sessionId': str(session.id),
+        }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
     return Response({
-        'import_id': import_id,
-        'sessionId': session_id,
-        'status': 'PROCESSING',
-        'message': 'Tiến trình nạp tệp lớn đang được xử lý chạy ngầm (Async Job Queue).',
-        'pipeline_stages': {
-            'uploading': {'label': 'Tải tệp dữ liệu lên (Uploading)', 'progress': 100, 'status': 'COMPLETED'},
-            'validating': {'label': 'Kiểm tra cấu trúc CSV (Validating)', 'progress': 100, 'status': 'COMPLETED'},
-            'cleaning': {'label': 'Làm sạch & Lọc dòng lỗi (Cleaning)', 'progress': 80, 'status': 'PROCESSING'},
-            'deduplicating': {'label': 'Bóc tách trùng lặp & Upsert (Deduplicating)', 'progress': 60, 'status': 'PROCESSING'},
-            'persisting': {'label': 'Đồng bộ cơ sở dữ liệu (Persisting)', 'progress': 20, 'status': 'PROCESSING'}
-        }
+        'jobId': str(job.id),
+        'sessionId': str(session.id),
+        'sessionType': session.session_type,
+        'status': job.status,
+        'idempotentRetry': not created,
+        'message': (
+            'Dữ liệu đang được xử lý nền. Báo cáo hiện tại vẫn giữ nguyên cho đến khi hoàn tất.'
+            if created else
+            'Tiến trình nhập dữ liệu này đang được xử lý nền.'
+        ),
     }, status=status.HTTP_202_ACCEPTED)
 
 

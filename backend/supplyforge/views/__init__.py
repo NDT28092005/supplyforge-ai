@@ -75,6 +75,7 @@ from .risk_assessment_api import (
     get_global_risk_summary, list_slow_moving_alerts,
     update_slow_moving_alert_state, get_slow_moving_quality, record_slow_moving_disposition,
     get_slow_moving_alert_health, get_slow_moving_alert_passport,
+    get_temporal_research_evidence,
     slow_moving_catalog_contexts, list_slow_moving_remediations,
     update_slow_moving_remediation,
 )
@@ -217,6 +218,7 @@ __all__ = [
     'get_global_risk_summary',
     'get_slow_moving_quality', 'record_slow_moving_disposition',
     'get_slow_moving_alert_health', 'get_slow_moving_alert_passport',
+    'get_temporal_research_evidence',
     'slow_moving_catalog_contexts', 'list_slow_moving_remediations',
     'update_slow_moving_remediation',
     'execute_risk_monitoring', 'list_monitoring_runs',

@@ -12,6 +12,8 @@ import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { IngestionStateService } from './core/state/ingestion-state.service';
 import { DashboardStateService } from './core/state/dashboard-state.service';
+import { ImportJobMonitorService } from './core/state/import-job-monitor.service';
+import { ImportUpdateService } from './core/state/import-update.service';
 
 @Component({
   selector: 'app-root',
@@ -50,6 +52,8 @@ export class AppComponent implements OnInit {
     public authService: AuthService,
     public ingestionState: IngestionStateService,
     public dashboardState: DashboardStateService,
+    public importUpdates: ImportUpdateService,
+    private importJobMonitor: ImportJobMonitorService,
     public router: Router
   ) {}
 
@@ -59,12 +63,12 @@ export class AppComponent implements OnInit {
     } catch {
       // The application remains usable when browser storage is unavailable.
     }
-    // Dashboard cache is tenant-specific. Never trust a browser session cache
-    // before the API confirms that it belongs to the authenticated workspace.
-    this.dashboardState.reset();
     this.authService.restoreSession().subscribe({
       next: (user) => {
-        if (user) this.loadWorkspaceDataState();
+        if (user) {
+          this.loadWorkspaceDataState();
+          this.importJobMonitor.resume();
+        }
       }
     });
   }
@@ -144,7 +148,17 @@ export class AppComponent implements OnInit {
   startIncrementalImport(): void {
     this.ingestionState.reset();
     this.ingestionState.setSessionType('INCREMENTAL');
+    this.ingestionState.setReturnRoute(this.router.url.startsWith('/app/') ? this.router.url : '/app/dashboard');
     this.router.navigate(['/app/import']);
+  }
+
+  openImportNotice(notice: { kind: string; sessionId?: string }): void {
+    this.importUpdates.clear();
+    if (notice.kind === 'error' && notice.sessionId) {
+      this.router.navigate(['/app/import/profile', notice.sessionId]);
+      return;
+    }
+    this.router.navigate(['/app/dashboard']);
   }
 
   returnToDashboard(): void {
@@ -252,6 +266,8 @@ export class AppComponent implements OnInit {
   }
 
   private finishLogout(): void {
+    this.importJobMonitor.stop();
+    this.importUpdates.clear();
     this.authService.clearToken();
     this.dashboardState.reset();
     this.ingestionState.reset();

@@ -24,6 +24,8 @@ export class ProcurementDashboardComponent implements OnInit {
   portfolio: any = null;
   isPortfolioLoading = false;
   portfolioError = '';
+  portfolioPage = 1;
+  readonly portfolioPageSize = 25;
 
   constructor(private api: ApiService) {}
 
@@ -31,12 +33,14 @@ export class ProcurementDashboardComponent implements OnInit {
     this.loadPortfolio();
   }
 
-  loadPortfolio(): void {
+  loadPortfolio(page: number = 1): void {
+    if (page < 1) return;
     this.isPortfolioLoading = true;
     this.portfolioError = '';
-    this.api.getProcurementPortfolio(this.horizonDays).subscribe({
+    this.api.getProcurementPortfolio(this.horizonDays, 500, page, this.portfolioPageSize).subscribe({
       next: (response) => {
         this.portfolio = response;
+        this.portfolioPage = response?.pagination?.page || page;
         this.isPortfolioLoading = false;
       },
       error: (response) => {

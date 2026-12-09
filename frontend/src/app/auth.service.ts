@@ -79,9 +79,14 @@ export class AuthService {
     if (this.accessToken) return of(this.getCurrentUser());
     if (this.restoreRequest$) return this.restoreRequest$;
 
-    const apiUrl = (typeof window !== 'undefined' && (window as any).__SUPPLYFORGE_API_URL__)
-      || environment.apiUrl
-      || 'https://supplyforge-ai-backend.onrender.com';
+    // An empty configured URL deliberately means "use this site's origin".
+    // Do not use `||` here: it would replace that valid value with an
+    // unrelated deployment and split a local/Docker session across origins.
+    const runtimeUrl = typeof window !== 'undefined'
+      ? (window as any).__SUPPLYFORGE_API_URL__
+      : undefined;
+    const configuredUrl = typeof runtimeUrl === 'string' ? runtimeUrl : environment.apiUrl;
+    const apiUrl = configuredUrl.replace(/\/+$/, '');
     this.restoreRequest$ = this.http.post<any>(`${apiUrl}/api/v1/auth/refresh`, {}, {
       withCredentials: true
     }).pipe(

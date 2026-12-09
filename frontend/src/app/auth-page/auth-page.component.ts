@@ -61,6 +61,7 @@ export class AuthPageComponent implements OnInit {
   ngOnInit(): void {
     const qTab = this.route.snapshot.queryParams['tab'] || this.route.snapshot.queryParams['mode'];
     const requestedReturnUrl = this.route.snapshot.queryParams['returnUrl'];
+    const oauthError = this.route.snapshot.queryParams['error'];
     if (typeof requestedReturnUrl === 'string' && requestedReturnUrl.startsWith('/app/')) {
       this.returnUrl = requestedReturnUrl;
     }
@@ -76,6 +77,9 @@ export class AuthPageComponent implements OnInit {
     }
     if (this.route.snapshot.queryParams['reason'] === 'session_expired') {
       this.errorMessage = 'Phiên làm việc đã kết thúc. Vui lòng đăng nhập lại để tiếp tục thao tác.';
+    }
+    if (oauthError) {
+      this.errorMessage = this.googleOAuthErrorMessage(oauthError);
     }
     if (qTab === 'register' || qTab === 'login' || qTab === 'verify' || qTab === 'forgot_password' || qTab === 'reset_password') {
       this.activeTab = qTab;
@@ -263,6 +267,16 @@ export class AuthPageComponent implements OnInit {
   onGoogleLogin(): void {
     this.loading = true;
     window.location.assign(`${this.apiService.getApiUrl()}/api/v1/auth/google/start`);
+  }
+
+  private googleOAuthErrorMessage(error: string): string {
+    const messages: Record<string, string> = {
+      google_auth_unavailable: 'Đăng nhập Google chưa được cấu hình cho môi trường này. Vui lòng dùng email/mật khẩu hoặc liên hệ quản trị viên.',
+      google_auth_cancelled: 'Bạn đã hủy đăng nhập Google. Bạn có thể thử lại bất cứ lúc nào.',
+      google_auth_state_invalid: 'Phiên đăng nhập Google đã hết hạn hoặc không hợp lệ. Vui lòng bắt đầu lại.',
+      google_auth_failed: 'Không thể hoàn tất xác thực Google. Vui lòng thử lại hoặc đăng nhập bằng email/mật khẩu.',
+    };
+    return messages[error] || 'Đăng nhập Google không thành công. Vui lòng thử lại.';
   }
 
   onFacebookLogin(): void {
