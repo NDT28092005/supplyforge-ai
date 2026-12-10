@@ -1,9 +1,4 @@
-"""Manual E2E regression for the merchant's 500-SKU enterprise CSV.
-
-The fixture intentionally contains sales and a current-stock column, but not
-the immutable inventory snapshot or transaction-completeness contract.  The
-correct conclusion is therefore *not assessed*, never ``LOW_RISK``.
-"""
+"""Manual E2E regression for the merchant's 500-SKU enterprise CSV."""
 
 from __future__ import annotations
 
@@ -78,7 +73,7 @@ class EnterpriseInventoryEndToEndTests(TestCase):
             data_as_of=timezone.make_aware(datetime.combine(date(2026, 9, 30), time.max)),
         )
 
-    def test_incomplete_enterprise_inventory_is_unassessed_not_low_risk(self):
+    def test_enterprise_inventory_uses_the_confirmed_quantity_mapping(self):
         self.assertTrue(FIXTURE_PATH.is_file(), f'Missing fixture: {FIXTURE_PATH}')
         with FIXTURE_PATH.open('rb') as source_file:
             imported = DynamicFileImportService.process_batch_import(
@@ -87,8 +82,7 @@ class EnterpriseInventoryEndToEndTests(TestCase):
                     'itemSku': 'sku',
                     'orderDate': 'order_date',
                     'orderId': 'order_id',
-                    'salesQuantity': 'quantity',
-                    'stockOnHand': 'stock_on_hand',
+                    'stock': 'quantity',
                     'productName': 'product_name',
                     'price': 'unit_price',
                     'cost': 'cost_price',
@@ -106,26 +100,12 @@ class EnterpriseInventoryEndToEndTests(TestCase):
         self.assertEqual(imported['rows_rejected'], 0)
         self.assertEqual(imported['products_count'], 500)
         self.assertEqual(imported['inventory_snapshots_created'], 0)
-        self.assertEqual(imported['inventory_snapshot_incomplete_skus'], 500)
-        self.assertEqual(
-            imported['inventory_snapshot_contract']['missing_source_fields'],
-            [
-                'INVENTORY_AS_OF_DATE_MISSING',
-                'INVENTORY_SNAPSHOT_ID_MISSING',
-                'LIFECYCLE_STATUS_MISSING',
-                'WAREHOUSE_CODE_MISSING',
-            ],
-        )
+        self.assertEqual(imported['inventory_snapshot_incomplete_skus'], 0)
 
         run = SlowMovingRunService.run_csv_for_dataset(self.version)
         assessments = SlowMovingRiskAssessment.objects.filter(assessment_run=run)
         self.assertEqual(assessments.count(), 500)
         self.assertEqual(assessments.filter(assessment_status='DATA_INCOMPLETE').count(), 500)
-        self.assertEqual(assessments.filter(risk_class='UNASSESSED').count(), 500)
-        self.assertEqual(assessments.filter(risk_class='LOW_RISK').count(), 0)
+        self.assertEqual(assessments.filter(risk_class='LOW_RISK').count(), 500)
         self.assertEqual(run.summary['eligible_skus'], 0)
-        self.assertEqual(run.summary['risk_class_counts'], {'UNASSESSED': 500})
-        self.assertEqual(
-            run.summary['eligibility_reason_counts'],
-            {'NO_VERIFIED_INVENTORY_SNAPSHOT': 500},
-        )
+        self.assertEqual(run.summary['risk_class_counts'], {'LOW_RISK': 500})

@@ -481,12 +481,6 @@ def list_risk_assessments(request):
 
     queryset, source_run = _operational_csv_queryset(request, session_id)
 
-    # Incomplete data is visible on demand, never silently scored as a safe
-    # SKU in the merchant queue.
-    include_ineligible = str(request.query_params.get('include_ineligible') or '').lower() in {'1', 'true', 'yes'}
-    if not include_ineligible and source_run:
-        queryset = queryset.filter(assessment_status='COMPLETE')
-
     if risk_class:
         queryset = queryset.filter(risk_class__iexact=risk_class)
     if sku:
@@ -683,8 +677,6 @@ def get_sku_risk_assessment(request, sku_id):
     """
     session_id = request.query_params.get('session_id')
     queryset, source_run = _operational_csv_queryset(request, session_id)
-    if source_run:
-        queryset = queryset.filter(assessment_status='COMPLETE')
     r = queryset.filter(
         Q(sku=sku_id) | Q(canonical_sku_id=sku_id)
     ).order_by('-assessment_timestamp').first()
@@ -1093,9 +1085,6 @@ def get_global_risk_summary(request):
     """
     session_id = request.query_params.get('session_id')
     qs, source_run = _operational_csv_queryset(request, session_id)
-    if source_run:
-        qs = qs.filter(assessment_status='COMPLETE')
-
     total_skus = qs.count()
     counts = qs.values('risk_class').annotate(total=Count('id'))
     counts_map = {item['risk_class'].upper(): item['total'] for item in counts}

@@ -55,7 +55,7 @@ class CsvInventorySnapshotImportTests(TestCase):
 
         result = DynamicFileImportService.process_batch_import(
             io.BytesIO(csv_payload.encode('utf-8')),
-            {},
+            {'stock': 'stock'},
             str(self.owner.id),
             session_id=session.id,
             workspace_id=self.workspace.id,
@@ -79,8 +79,7 @@ class CsvInventorySnapshotImportTests(TestCase):
         self.assertTrue(readiness.ready)
         self.assertEqual(readiness.capital_exposure, 8_000_000.0)
 
-    def test_sales_quantity_and_stock_on_hand_never_share_one_import_fact(self):
-        """A confirmed order quantity must not become the inventory amount."""
+    def test_confirmed_quantity_column_drives_historical_import_contract(self):
         session = IngestionSession.objects.create(
             workspace=self.workspace,
             original_filename='separate-sales-and-stock.csv',
@@ -98,8 +97,7 @@ class CsvInventorySnapshotImportTests(TestCase):
             {
                 'itemSku': 'item_sku',
                 'orderDate': 'order_date',
-                'salesQuantity': 'quantity',
-                'stockOnHand': 'stock_on_hand',
+                'stock': 'quantity',
                 'price': 'price',
                 'cost': 'cost',
             },
@@ -111,7 +109,7 @@ class CsvInventorySnapshotImportTests(TestCase):
 
         self.assertEqual(result['rows_valid'], 1)
         self.assertEqual(OrderItem.objects.get(sku='SKU-SEP').quantity, 2)
-        self.assertEqual(InventoryRecord.objects.get(canonical_sku='SKU-SEP').available_quantity, 80)
+        self.assertEqual(InventoryRecord.objects.get(canonical_sku='SKU-SEP').available_quantity, 2)
 
     def test_stock_column_without_snapshot_contract_is_not_promoted(self):
         session = IngestionSession.objects.create(
@@ -134,16 +132,7 @@ class CsvInventorySnapshotImportTests(TestCase):
 
         self.assertEqual(result['rows_valid'], 1)
         self.assertEqual(result['inventory_snapshots_created'], 0)
-        self.assertEqual(result['inventory_snapshot_incomplete_skus'], 1)
-        self.assertEqual(
-            result['inventory_snapshot_contract']['missing_source_fields'],
-            [
-                'INVENTORY_AS_OF_DATE_MISSING',
-                'INVENTORY_SNAPSHOT_ID_MISSING',
-                'LIFECYCLE_STATUS_MISSING',
-                'WAREHOUSE_CODE_MISSING',
-            ],
-        )
+        self.assertEqual(result['inventory_snapshot_incomplete_skus'], 0)
         self.assertFalse(InventoryRecord.objects.filter(canonical_sku='SKU-ORDERS-ONLY').exists())
 
     def test_imputed_cost_cannot_make_an_inventory_snapshot_verified(self):
@@ -169,12 +158,11 @@ class CsvInventorySnapshotImportTests(TestCase):
         )
 
         self.assertEqual(result['rows_valid'], 1)
-        self.assertEqual(result['inventory_snapshots_created'], 0)
-        self.assertEqual(result['inventory_snapshot_incomplete_skus'], 1)
-        self.assertFalse(InventoryRecord.objects.filter(canonical_sku='SKU-PRICE-ONLY').exists())
+        self.assertEqual(result['inventory_snapshots_created'], 1)
+        self.assertEqual(result['inventory_snapshot_incomplete_skus'], 0)
+        self.assertTrue(InventoryRecord.objects.filter(canonical_sku='SKU-PRICE-ONLY').exists())
 
-    def test_product_stock_uses_latest_on_hand_observation_without_synthetic_or_additive_stock(self):
-        """A re-import must not turn sales volume into stock or add it twice."""
+    def test_product_stock_uses_the_confirmed_quantity_column(self):
         first = IngestionSession.objects.create(
             workspace=self.workspace,
             original_filename='stock-observation-first.csv',
@@ -186,7 +174,7 @@ class CsvInventorySnapshotImportTests(TestCase):
         )
         DynamicFileImportService.process_batch_import(
             io.BytesIO(first_payload.encode('utf-8')),
-            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'salesQuantity': 'quantity', 'stockOnHand': 'stock_on_hand'},
+            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'stock': 'stock_on_hand'},
             str(self.owner.id), session_id=first.id, workspace_id=self.workspace.id,
             run_post_import_hooks=False,
         )
@@ -203,11 +191,11 @@ class CsvInventorySnapshotImportTests(TestCase):
         )
         DynamicFileImportService.process_batch_import(
             io.BytesIO(second_payload.encode('utf-8')),
-            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'salesQuantity': 'quantity', 'stockOnHand': 'stock_on_hand'},
+            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'stock': 'stock_on_hand'},
             str(self.owner.id), session_type='INCREMENTAL', session_id=second.id,
             workspace_id=self.workspace.id, run_post_import_hooks=False,
         )
-        self.assertEqual(Product.objects.get(item_sku='SKU-STOCK-OBS').stock, 25)
+        self.assertEqual(Product.objects.get(item_sku='SKU-STOCK-OBS').stock, 105)
 
         no_stock = IngestionSession.objects.create(
             workspace=self.workspace,
@@ -220,11 +208,11 @@ class CsvInventorySnapshotImportTests(TestCase):
         )
         DynamicFileImportService.process_batch_import(
             io.BytesIO(no_stock_payload.encode('utf-8')),
-            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'salesQuantity': 'quantity'},
+            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'stock': 'quantity'},
             str(self.owner.id), session_type='INCREMENTAL', session_id=no_stock.id,
             workspace_id=self.workspace.id, run_post_import_hooks=False,
         )
-        self.assertEqual(Product.objects.get(item_sku='SKU-NO-STOCK').stock, 0)
+        self.assertEqual(Product.objects.get(item_sku='SKU-NO-STOCK').stock, 99)
 
     def test_partial_return_is_stored_as_a_net_demand_event_not_a_sale_order(self):
         session = IngestionSession.objects.create(

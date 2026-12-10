@@ -123,7 +123,27 @@ test.describe('Nạp tệp CSV', () => {
     await expect(importPage.getByRole('heading', { name: 'Kết quả kiểm tra & Thống kê dữ liệu' })).toBeVisible();
   });
 
-  test('nói rõ khi tệp bán hàng chưa đủ bằng chứng để đánh giá rủi ro tồn kho', async ({ importPage }) => {
+  test('chặn một cột bị gán đồng thời cho hai trường bắt buộc', async ({ importPage }) => {
+    await importPage.locator('input[type="file"]').setInputFiles({
+      name: 'sales-unknown-columns-e2e.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('article_key,event_marker,units_moved,order_reference\nAO-E2E-001,2026-10-28,2,ORD-E2E-001\n'),
+    });
+
+    await importPage.getByRole('button', { name: 'Tiếp tục sang Xác nhận cột →' }).click();
+    await importPage.getByLabel('Cột cho Mã SKU').selectOption('article_key');
+    await importPage.getByLabel('Cột cho Ngày giao dịch').selectOption('event_marker');
+    await importPage.getByLabel('Cột cho Số lượng').selectOption('article_key');
+
+    await expect(importPage.getByRole('alert')).toContainText('Một cột không thể đồng thời là hai thông tin bắt buộc');
+    await expect(importPage.getByRole('button', { name: /Xác nhận & Xem tổng quan tệp/ })).toBeDisabled();
+
+    await importPage.getByLabel('Cột cho Số lượng').selectOption('units_moved');
+    await expect(importPage.getByRole('alert')).toHaveCount(0);
+    await expect(importPage.getByRole('button', { name: /Xác nhận & Xem tổng quan tệp/ })).toBeEnabled();
+  });
+
+  test('yêu cầu người dùng chọn cột số lượng khi tệp có nhiều cột số lượng hợp lệ', async ({ importPage }) => {
     await importPage.locator('input[type="file"]').setInputFiles({
       name: 'enterprise-inventory-e2e.csv',
       mimeType: 'text/csv',
@@ -134,13 +154,9 @@ test.describe('Nạp tệp CSV', () => {
     });
 
     await importPage.getByRole('button', { name: 'Tiếp tục sang Xác nhận cột →' }).click();
-    const readinessWarning = importPage.getByRole('status');
-    await expect(readinessWarning).toContainText('Tệp vẫn nhập được, nhưng chưa đủ bằng chứng để chấm rủi ro');
-    await expect(readinessWarning).toContainText('Ngày chốt tồn kho');
-    await expect(readinessWarning).toContainText('Mã snapshot tồn kho');
-    await expect(readinessWarning).toContainText('Mã kho');
-    await expect(readinessWarning).toContainText('Trạng thái vòng đời SKU');
-    await expect(readinessWarning).toContainText('chưa thể đánh giá');
+    await expect(importPage.getByRole('alert')).toContainText('Số lượng');
+    await importPage.getByLabel('Cột cho Số lượng').selectOption('quantity');
+    await expect(importPage.getByRole('alert')).toHaveCount(0);
     await expect(importPage.getByRole('button', { name: /Xác nhận & Xem tổng quan tệp/ })).toBeEnabled();
   });
 
@@ -175,7 +191,7 @@ test.describe('Nạp tệp CSV', () => {
       mappingRule: {
         itemSku: 'item_sku',
         orderDate: 'order_date',
-        salesQuantity: 'quantity',
+        stock: 'quantity',
       },
     });
     await expect(page).toHaveURL(/#\/app\/dashboard$/);

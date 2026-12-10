@@ -39,8 +39,7 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
   fields: ExtendedFieldConfig[] = [
     { key: 'itemSku', label: 'Mã SKU', desc: 'Mã định danh duy nhất của sản phẩm/SKU', required: true },
     { key: 'orderDate', label: 'Ngày giao dịch', desc: 'Ngày bán hàng hoặc thời gian phát sinh đơn hàng', required: true },
-    { key: 'salesQuantity', label: 'Số lượng bán', desc: 'Số lượng thực bán trên mỗi giao dịch', required: true },
-    { key: 'stockOnHand', label: 'Tồn kho hiện có', desc: 'Tồn kho tại thời điểm chốt; không thay thế số lượng bán', required: false },
+    { key: 'stock', label: 'Số lượng', desc: 'Số lượng sản phẩm bán ra hoặc tồn kho', required: true },
     { key: 'productName', label: 'Tên sản phẩm', desc: 'Tên hoặc mô tả đầy đủ của sản phẩm', required: false },
     { key: 'price', label: 'Giá bán', desc: 'Giá bán niêm yết cho người tiêu dùng', required: false },
     { key: 'cost', label: 'Giá vốn', desc: 'Giá nhập kho của lô hàng', required: false },
@@ -51,8 +50,7 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
     itemSku: '',
     price: '',
     cost: '',
-    salesQuantity: '',
-    stockOnHand: '',
+    stock: '',
     orderDate: ''
   };
 
@@ -212,8 +210,7 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
     const aliases: Record<string, string[]> = {
       itemSku: ['sku', 'item sku', 'mã sku', 'mã sp', 'mã sản phẩm', 'mã hàng', 'mã mh', 'product id', 'product code', 'item id', 'item code', 'barcode', 'model id', 'model sku', 'seller sku'],
       orderDate: ['order date', 'record date', 'date', 'ngày', 'ngày bán', 'ngày đặt', 'ngày đặt hàng', 'ngày giao dịch', 'ngày tạo đơn', 'ngày tạo', 'thời gian', 'created at', 'created date', 'transaction date', 'sale date', 'timestamp', 'order time'],
-      salesQuantity: ['quantity', 'qty', 'số lượng', 'sl', 'slbh', 'sl bán', 'số lượng bán', 'số lượng đặt', 'số lượng giao dịch', 'purchased quantity', 'purchased qty', 'quantity purchased', 'order quantity'],
-      stockOnHand: ['stock', 'stock on hand', 'stock_on_hand', 'stock quantity', 'stock qty', 'tồn', 'tồn kho', 'inventory quantity', 'available quantity', 'available stock'],
+      stock: ['quantity', 'qty', 'số lượng', 'sl', 'slbh', 'sl bán', 'số lượng bán', 'số lượng đặt', 'số lượng giao dịch', 'purchased quantity', 'purchased qty', 'quantity purchased', 'order quantity', 'stock quantity', 'stock qty', 'tồn', 'tồn kho', 'stock on hand', 'inventory quantity'],
       productName: ['product name', 'item name', 'name', 'tên sản phẩm', 'tên sp', 'tên hàng', 'sản phẩm', 'title', 'model name'],
       price: ['price', 'selling price', 'unit price', 'giá bán', 'giá niêm yết', 'sale price', 'discounted price', 'amount'],
       cost: ['cost', 'cost price', 'giá vốn', 'giá nhập', 'vốn'],
@@ -233,7 +230,7 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
 
   private isSampleCompatible(header: string, fieldKey: string): boolean {
     const value = this.sampleValueForHeader(header).trim();
-    if (!value || fieldKey === 'itemSku' || !['orderDate', 'salesQuantity', 'stockOnHand'].includes(fieldKey)) return true;
+    if (!value || fieldKey === 'itemSku' || !['orderDate', 'stock'].includes(fieldKey)) return true;
     if (fieldKey === 'orderDate') {
       return /^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})/.test(value);
     }
@@ -257,42 +254,29 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
     const missing: string[] = [];
     if (!this.finalMapping['itemSku']) missing.push('Mã SKU');
     if (!this.finalMapping['orderDate']) missing.push('Ngày giao dịch');
-    if (!this.finalMapping['salesQuantity']) missing.push('Số lượng bán');
+    if (!this.finalMapping['stock']) missing.push('Số lượng');
     return missing;
   }
 
-  hasMappingCollision(): boolean {
-    return Boolean(
-      this.finalMapping['salesQuantity']
-      && this.finalMapping['stockOnHand']
-      && this.finalMapping['salesQuantity'] === this.finalMapping['stockOnHand']
-    );
-  }
-
-  getAssessmentReadinessGaps(): string[] {
-    const gaps: string[] = [];
-    if (!this.finalMapping['stockOnHand']) gaps.push('Tồn kho hiện có');
-
-    const evidenceColumns: Array<{ label: string; aliases: string[] }> = [
-      { label: 'Ngày chốt tồn kho', aliases: ['inventory as of date', 'stock as of date', 'inventory snapshot date', 'ngày chốt tồn'] },
-      { label: 'Mã snapshot tồn kho', aliases: ['inventory snapshot id', 'stock snapshot id', 'snapshot id', 'mã phiên tồn'] },
-      { label: 'Mã kho', aliases: ['warehouse', 'kho'] },
-      { label: 'Trạng thái vòng đời SKU', aliases: ['lifecycle status', 'sku lifecycle', 'trạng thái vòng đời'] },
-      { label: 'Giá vốn từ nguồn', aliases: ['cost', 'cost price', 'giá vốn', 'giá nhập', 'vốn'] },
-      { label: 'Trạng thái đơn', aliases: ['order status', 'status', 'trạng thái đơn', 'trạng thái'] },
-      { label: 'Mã hoàn trả', aliases: ['return id', 'return code', 'mã hoàn', 'mã trả hàng'] },
-      { label: 'Cờ không tính tiền', aliases: ['not calculate money', 'notcaculatemoney', 'không tính tiền'] },
+  getDuplicateRequiredMappings(): string[] {
+    const requiredFields = [
+      { key: 'itemSku', label: 'Mã SKU' },
+      { key: 'orderDate', label: 'Ngày giao dịch' },
+      { key: 'stock', label: 'Số lượng' },
     ];
-    for (const evidence of evidenceColumns) {
-      if (!this.headers.some(header => evidence.aliases.some(alias => this.normalizeHeader(header) === this.normalizeHeader(alias)))) {
-        gaps.push(evidence.label);
-      }
-    }
-    return gaps;
+    const grouped = new Map<string, string[]>();
+    requiredFields.forEach(({ key, label }) => {
+      const header = String(this.finalMapping[key] || '').trim();
+      if (!header) return;
+      grouped.set(header, [...(grouped.get(header) || []), label]);
+    });
+    return Array.from(grouped.entries())
+      .filter(([, labels]) => labels.length > 1)
+      .map(([header, labels]) => `"${header}" đang được chọn cho ${labels.join(' và ')}`);
   }
 
   isBlocked(): boolean {
-    return this.getMissingRequiredFields().length > 0 || this.hasMappingCollision();
+    return this.getMissingRequiredFields().length > 0 || this.getDuplicateRequiredMappings().length > 0;
   }
 
   getMethodBadge(fieldKey: string): { label: string; class: string } {

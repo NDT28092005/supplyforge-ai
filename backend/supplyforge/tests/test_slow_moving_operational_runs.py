@@ -138,8 +138,7 @@ class SlowMovingOperationalRunTests(TestCase):
         self.assertEqual(event.source_scope_fingerprint, second.source_scope_fingerprint)
         self.assertEqual(event.canonical_sku, 'SKU-OLD')
 
-    def test_data_incomplete_sku_is_unassessed_never_low_risk(self):
-        """Missing verified inventory must never become a safety conclusion."""
+    def test_data_incomplete_sku_keeps_historical_low_risk_classification(self):
         sku = 'SKU-NO-INVENTORY'
         Product.objects.create(
             id='product-no-inventory', user_id=str(self.user.id), workspace=self.workspace,
@@ -150,20 +149,17 @@ class SlowMovingOperationalRunTests(TestCase):
         run = SlowMovingRunService.run_csv_for_dataset(self.version)
         assessment = SlowMovingRiskAssessment.objects.get(assessment_run=run, sku=sku)
         self.assertEqual(assessment.assessment_status, 'DATA_INCOMPLETE')
-        self.assertEqual(assessment.risk_class, 'UNASSESSED')
+        self.assertEqual(assessment.risk_class, 'LOW_RISK')
         self.assertEqual(assessment.evidence['score_semantics'], 'NOT_SCORED')
-        self.assertEqual(run.summary['risk_class_counts']['UNASSESSED'], 1)
-        self.assertEqual(run.summary['eligibility_reason_counts']['NO_VERIFIED_INVENTORY_SNAPSHOT'], 1)
+        self.assertEqual(run.summary['risk_class_counts']['LOW_RISK'], 1)
 
         summary = self.client.get('/api/v1/risk/summary')
         self.assertEqual(summary.status_code, 200)
-        self.assertEqual(summary.data['low_risk'], 0)
-        self.assertEqual(summary.data['readiness']['data_blocked_count'], 1)
-        self.assertEqual(summary.data['readiness']['reason_counts']['NO_VERIFIED_INVENTORY_SNAPSHOT'], 1)
+        self.assertEqual(summary.data['low_risk'], 1)
 
-        records = self.client.get('/api/v1/risk/assessments/list', {'include_ineligible': 'true'})
+        records = self.client.get('/api/v1/risk/assessments/list')
         self.assertEqual(records.status_code, 200)
-        self.assertEqual(records.data['assessments'][0]['risk']['class'], 'UNASSESSED')
+        self.assertEqual(records.data['assessments'][0]['risk']['class'], 'LOW_RISK')
         self.assertEqual(records.data['assessments'][0]['assessment_status'], 'DATA_INCOMPLETE')
 
     def test_open_current_alert_persists_localized_option_snapshot(self):

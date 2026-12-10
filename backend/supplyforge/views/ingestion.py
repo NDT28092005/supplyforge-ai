@@ -880,38 +880,36 @@ def process_file_async(request):
     required_mapping_fields = {
         'itemSku': 'Mã SKU',
         'orderDate': 'Ngày giao dịch',
+        'stock': 'Số lượng',
     }
     missing = [label for key, label in required_mapping_fields.items() if not str(mapping_rule.get(key) or '').strip()]
-    # ``stock`` is accepted for old clients and means transaction quantity.
-    # New clients send ``salesQuantity``; inventory is independently optional
-    # under ``stockOnHand``.
-    sales_quantity_header = str(
-        mapping_rule.get('salesQuantity') or mapping_rule.get('stock') or ''
-    ).strip()
-    if not sales_quantity_header:
-        missing.append('Số lượng bán')
+    required_header_to_labels = {}
+    for key, label in required_mapping_fields.items():
+        header = str(mapping_rule.get(key) or '').strip()
+        if header:
+            required_header_to_labels.setdefault(header, []).append(label)
+    duplicate_required_headers = {
+        header: labels
+        for header, labels in required_header_to_labels.items()
+        if len(labels) > 1
+    }
     invalid_headers = [
         value for value in mapping_rule.values()
         if isinstance(value, str) and value.strip() and value not in headers
     ]
-    stock_on_hand_header = str(mapping_rule.get('stockOnHand') or '').strip()
-    mapping_collision = bool(
-        sales_quantity_header and stock_on_hand_header
-        and sales_quantity_header == stock_on_hand_header
-    )
-    if missing or invalid_headers or mapping_collision:
+    if missing or invalid_headers or duplicate_required_headers:
         detail = []
         if missing:
             detail.append(f"thiếu {', '.join(missing)}")
         if invalid_headers:
             detail.append('có cột không thuộc tệp vừa tải lên')
-        if mapping_collision:
-            detail.append('Số lượng bán và Tồn kho hiện có đang trỏ tới cùng một cột')
+        if duplicate_required_headers:
+            detail.append('một cột đang được dùng cho nhiều trường bắt buộc')
         return Response({
             'error': f"Không thể bắt đầu nhập dữ liệu vì ánh xạ cột {'; '.join(detail)}.",
             'code': 'INVALID_MAPPING',
             'missingFields': missing,
-            'mappingCollision': mapping_collision,
+            'duplicateRequiredHeaders': duplicate_required_headers,
         }, status=status.HTTP_400_BAD_REQUEST)
 
     # Save the human-confirmed mapping before a worker is dispatched.  The

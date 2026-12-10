@@ -85,7 +85,7 @@ class ConfirmedAsyncIngestionTests(TestCase):
 
     @patch('supplyforge.services.ingestion_jobs.dispatch_import_job', return_value='celery-task-id')
     @patch('supplyforge.views.ingestion.StorageBackend.exists', return_value=True)
-    def test_sales_quantity_and_stock_on_hand_are_confirmed_independently(self, _exists, dispatch):
+    def test_confirmed_quantity_mapping_is_saved_for_worker(self, _exists, dispatch):
         self.session.headers_json = [
             'sku', 'order_date', 'quantity', 'stock_on_hand', 'product_name',
         ]
@@ -96,33 +96,48 @@ class ConfirmedAsyncIngestionTests(TestCase):
             'mappingRule': {
                 'itemSku': 'sku',
                 'orderDate': 'order_date',
-                'salesQuantity': 'quantity',
-                'stockOnHand': 'stock_on_hand',
+                'stock': 'quantity',
                 'productName': 'product_name',
             },
         }, format='json')
 
         self.assertEqual(response.status_code, 202)
         self.session.refresh_from_db()
-        self.assertEqual(self.session.column_mapping_json['salesQuantity'], 'quantity')
-        self.assertEqual(self.session.column_mapping_json['stockOnHand'], 'stock_on_hand')
+        self.assertEqual(self.session.column_mapping_json['stock'], 'quantity')
         dispatch.assert_called_once()
 
     @patch('supplyforge.views.ingestion.StorageBackend.exists', return_value=True)
-    def test_mapping_cannot_use_one_column_for_sales_and_stock(self, _exists):
+    def test_mapping_requires_a_confirmed_quantity_column(self, _exists):
         response = self.client.post('/api/v2/ingestion/process-async', {
             'sessionId': str(self.session.id),
             'mappingRule': {
                 'itemSku': 'sku',
                 'orderDate': 'order_date',
-                'salesQuantity': 'quantity',
-                'stockOnHand': 'quantity',
             },
         }, format='json')
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()['code'], 'INVALID_MAPPING')
-        self.assertTrue(response.json()['mappingCollision'])
+        self.assertIn('Số lượng', response.json()['missingFields'])
+        self.assertFalse(BackgroundJob.objects.filter(ingestion_session=self.session).exists())
+
+    @patch('supplyforge.views.ingestion.StorageBackend.exists', return_value=True)
+    def test_mapping_rejects_one_column_used_for_multiple_required_facts(self, _exists):
+        response = self.client.post('/api/v2/ingestion/process-async', {
+            'sessionId': str(self.session.id),
+            'mappingRule': {
+                'itemSku': 'sku',
+                'orderDate': 'order_date',
+                'stock': 'sku',
+            },
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['code'], 'INVALID_MAPPING')
+        self.assertEqual(
+            response.json()['duplicateRequiredHeaders'],
+            {'sku': ['Mã SKU', 'Số lượng']},
+        )
         self.assertFalse(BackgroundJob.objects.filter(ingestion_session=self.session).exists())
 
     @patch('supplyforge.services.ingestion_jobs.dispatch_import_job', return_value='celery-task-id')

@@ -43,9 +43,9 @@ class SearchFilterExportTestCase(TestCase):
         )
         SlowMovingRiskAssessment.objects.create(
             session=session,
-            sku='UNASSESSED-SKU-001',
-            product_name='Thiếu snapshot tồn kho',
-            risk_class='UNASSESSED',
+            sku='LOW-RISK-SKU-001',
+            product_name='Sản phẩm rủi ro thấp',
+            risk_class='LOW_RISK',
             risk_score=0,
             assessment_status='DATA_INCOMPLETE',
         )
@@ -58,7 +58,7 @@ class SearchFilterExportTestCase(TestCase):
         self.assertIn('Tên sản phẩm', content)
         self.assertIn('Điểm ưu tiên vận hành', content)
         self.assertIn('RISK-SKU-001', content)
-        self.assertNotIn('UNASSESSED-SKU-001', content)
+        self.assertIn('LOW-RISK-SKU-001', content)
 
     def test_export_capital_report_csv(self):
         url = reverse('export_capital_report')

@@ -4,7 +4,6 @@ type SupplyForgeFixtures = {
   riskPage: Page;
   riskApiProbe: RiskApiProbe;
   unavailableRiskPage: Page;
-  unassessedRiskPage: Page;
   importPage: Page;
   importApiProbe: ImportApiProbe;
 };
@@ -69,23 +68,9 @@ function assertSameOriginApiRequest(page: Page, route: Route): URL {
 
 async function mockRiskApi(
   page: Page,
-  options: { listUnavailable?: boolean; allDataBlocked?: boolean } = {},
+  options: { listUnavailable?: boolean } = {},
 ): Promise<RiskApiProbe> {
   let assessmentListCallCount = 0;
-  const blockedReadiness = {
-    status: 'DATA_BLOCKED',
-    total_considered: 500,
-    eligible_count: 0,
-    data_blocked_count: 500,
-    eligibility_status_counts: { DATA_INCOMPLETE: 500 },
-    reason_counts: { NO_VERIFIED_INVENTORY_SNAPSHOT: 500 },
-  };
-  const blockedSource = {
-    status: 'COMPLETED',
-    dataset_version: 'enterprise-inventory-e2e-v1',
-    analysis_as_of: '2026-09-30',
-    summary: { eligible_skus: 0, total_skus_considered: 500 },
-  };
   await page.route('**/api/**', async (route) => {
     const path = assertSameOriginApiRequest(page, route).pathname;
 
@@ -106,16 +91,6 @@ async function mockRiskApi(
         await json(route, { error: 'Nguồn dữ liệu tạm thời chưa phản hồi.' }, 503);
         return;
       }
-      if (options.allDataBlocked) {
-        await json(route, {
-          assessments: [],
-          total_count: 0,
-          readiness: blockedReadiness,
-          source: blockedSource,
-          pagination: { has_next: false, next_cursor: null },
-        });
-        return;
-      }
       await json(route, {
         assessments: [assessment],
         total_count: 5_000,
@@ -124,18 +99,6 @@ async function mockRiskApi(
       return;
     }
     if (path === '/api/v1/risk/summary') {
-      if (options.allDataBlocked) {
-        await json(route, {
-          total_skus: 0,
-          critical: 0,
-          high_risk: 0,
-          medium_risk: 0,
-          low_risk: 0,
-          readiness: blockedReadiness,
-          source: blockedSource,
-        });
-        return;
-      }
       await json(route, {
         total_skus: 5_000,
         critical: 1_250,
@@ -295,10 +258,9 @@ async function mockImportApi(page: Page): Promise<ImportApiProbe> {
     },
   };
 
-  // This mirrors the merchant fixture that has transactional rows and a
-  // `stock_on_hand` column, but no verified inventory-snapshot contract.
-  // It is deliberately importable: the mapping UI must clearly distinguish
-  // "can ingest sales" from "can issue a risk decision".
+  // This mirrors the merchant fixture with both sales quantity and a stock
+  // column. Under the legacy import contract, both are candidates for the
+  // required quantity mapping, so the UI must ask the merchant to choose.
   const enterpriseInventoryProfile = {
     ...validProfile,
     totalRows: 4_200,
@@ -487,12 +449,6 @@ export const test = base.extend<SupplyForgeFixtures>({
     await mockRiskApi(page, { listUnavailable: true });
     await page.goto('/#/app/risk');
     await expect(page.getByRole('alert')).toBeVisible();
-    await use(page);
-  },
-  unassessedRiskPage: async ({ page }, use) => {
-    await mockRiskApi(page, { allDataBlocked: true });
-    await page.goto('/#/app/risk');
-    await expect(page.getByRole('heading', { name: 'Chưa có dữ liệu đánh giá rủi ro' })).toBeVisible();
     await use(page);
   },
   importApiProbe: async ({ page }, use) => {

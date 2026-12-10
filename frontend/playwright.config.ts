@@ -4,6 +4,11 @@ const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:4200';
 
 export default defineConfig({
   testDir: './e2e',
+  // Starting four Chromium contexts against a freshly rebuilt local container
+  // can take longer than Playwright's 30-second default. Individual locator
+  // assertions remain short and web-first, so this only protects test setup
+  // from a cold browser/cache, not a broken UI state.
+  timeout: 90_000,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,

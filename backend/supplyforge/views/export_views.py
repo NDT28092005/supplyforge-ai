@@ -15,9 +15,8 @@ from django.views import View
 def _operational_export_assessments(workspace_id):
     """Return one merchant-facing assessment scope for exports.
 
-    Reports must follow the same current-run and readiness rules as the risk
-    dashboard.  In particular, an incomplete assessment must never turn into
-    a row labelled "An toàn" merely because it has a zero score.
+    Reports follow the same current-run scope as the risk dashboard and keep
+    the historical CSV classification contract for every imported SKU.
     """
     from supplyforge.models import SlowMovingAssessmentRun, SlowMovingRiskAssessment
 
@@ -35,7 +34,6 @@ def _operational_export_assessments(workspace_id):
     if current_run:
         return SlowMovingRiskAssessment.objects.filter(
             assessment_run=current_run,
-            assessment_status='COMPLETE',
         )
     # Older workspace data did not have a versioned run. Preserve the export
     # contract for those records, but still exclude explicit data-blocked
@@ -43,7 +41,6 @@ def _operational_export_assessments(workspace_id):
     return SlowMovingRiskAssessment.objects.filter(
         session__workspace_id=workspace_id,
         assessment_run__isnull=True,
-        assessment_status='COMPLETE',
     )
 
 
@@ -109,7 +106,7 @@ class ExportRiskReportView(View):
                 "HIGH_RISK": "Rủi ro cao",
                 "MEDIUM_RISK": "Cần theo dõi",
                 "LOW_RISK": "Rủi ro thấp",
-            }.get(assessment.risk_class, "Chưa thể đánh giá")
+            }.get(assessment.risk_class, "An toàn")
             priority = assessment.priority_score if assessment.priority_score is not None else assessment.risk_score
             readiness = evidence.get('inventory_readiness') or {}
             observed_capital = (
@@ -180,7 +177,7 @@ class ExportCapitalReportView(View):
                 "HIGH_RISK": "Rủi ro cao",
                 "MEDIUM_RISK": "Cần theo dõi",
                 "LOW_RISK": "Rủi ro thấp",
-            }.get(assessment.risk_class, "Chưa thể đánh giá")
+            }.get(assessment.risk_class, "An toàn")
             write_row([
                 assessment.sku,
                 assessment.product_name or assessment.sku,

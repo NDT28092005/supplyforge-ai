@@ -52,14 +52,8 @@
         ? 'Chưa có SKU Odoo đủ điều kiện. Hãy đồng bộ dữ liệu, xác nhận liên kết SKU và bảo đảm SKU còn tồn khả dụng.'
         : (sourceMetadata?.status === 'NO_COMPLETED_RUN'
           ? 'Bộ dữ liệu đang được phân tích. Kết quả sẽ xuất hiện sau khi worker công bố lần đánh giá hoàn tất.'
-          : 'Hiện chưa có SKU nào đủ điều kiện. Hãy nạp lịch sử đơn hàng hợp lệ và ảnh chụp tồn kho đã xác minh.') }}
+          : 'Hiện chưa có SKU nào để đánh giá. Hãy kiểm tra lại tệp dữ liệu đã nhập.') }}
     </p>
-    <div *ngIf="sourceMode === 'CSV' && assessmentReadiness?.data_blocked_count" class="mx-auto max-w-2xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-xs text-amber-900">
-      <p class="font-semibold">{{ assessmentReadiness.data_blocked_count }} SKU chưa thể đánh giá; chúng không được xếp vào nhóm rủi ro thấp.</p>
-      <ul *ngIf="readinessReasonEntries.length" class="mt-2 list-disc space-y-1 pl-4">
-        <li *ngFor="let reason of readinessReasonEntries">{{ readinessReasonLabel(reason.code) }} ({{ reason.count }} SKU)</li>
-      </ul>
-    </div>
     <button *ngIf="sourceMode === 'CSV'" (click)="goToImport()"
       class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer inline-block">
       Nạp tệp CSV
@@ -75,20 +69,11 @@
       <strong class="shrink-0">CSV đang dùng</strong>
       <span>Phiên bản <bdi>{{ sourceMetadata.dataset_version || 'đang chuẩn bị' }}</bdi></span>
       <span>Dữ liệu đến <bdi>{{ sourceMetadata.analysis_as_of || 'đang xác nhận' }}</bdi></span>
-      <span><bdi>{{ sourceMetadata.summary?.eligible_skus || 0 }}/{{ sourceMetadata.summary?.total_skus_considered || 0 }}</bdi> SKU đủ điều kiện</span>
       <span *ngIf="sourceMetadata.status !== 'COMPLETED'" class="risk-source-meta__state">Đang hoàn tất phân tích</span>
-      <p class="w-full pt-1">Chỉ dùng đơn hoàn tất, đã trừ hoàn trả theo SKU và tồn kho đã xác minh. Điểm này dùng để xếp thứ tự xử lý, không phải xác suất dự báo.</p>
+      <p class="w-full pt-1">Điểm này dùng để xếp thứ tự xử lý, không phải xác suất dự báo.</p>
       <p class="risk-source-meta__quality w-full border-t pt-2"><strong>Kiểm chứng cảnh báo</strong> {{ qualityStateLabel }}. {{ qualityStateDetail }}</p>
       <p class="w-full"><strong>Model &amp; TreeSHAP:</strong> {{ modelEvidenceLabel }}</p>
     </div>
-
-    <section *ngIf="sourceMode === 'CSV' && assessmentReadiness?.data_blocked_count" class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950" aria-label="SKU chưa đủ dữ liệu đánh giá">
-      <p class="font-semibold">{{ assessmentReadiness.data_blocked_count }}/{{ assessmentReadiness.total_considered }} SKU chưa đủ điều kiện đánh giá</p>
-      <p class="mt-1 leading-5">Các SKU này không có điểm ưu tiên và không được tính là an toàn. Bổ sung dữ liệu nguồn rồi import lại để hệ thống đánh giá.</p>
-      <ul *ngIf="readinessReasonEntries.length" class="mt-2 list-disc space-y-1 pl-4">
-        <li *ngFor="let reason of readinessReasonEntries">{{ readinessReasonLabel(reason.code) }}: {{ reason.count }} SKU</li>
-      </ul>
-    </section>
 
     <div *ngIf="sourceMode === 'ODOO' && sourceMetadata" class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sky-800">
       <strong class="shrink-0 text-sky-950">Odoo</strong>
