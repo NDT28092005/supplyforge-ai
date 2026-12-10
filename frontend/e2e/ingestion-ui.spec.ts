@@ -34,7 +34,11 @@ test.describe('Nạp tệp CSV', () => {
     expect(importApiProbe.getProcessCallCount()).toBe(0);
 
     await importPage.getByRole('button', { name: /Xác nhận & Xem tổng quan tệp/ }).click();
-    await expect.poll(() => importApiProbe.getProcessCallCount()).toBe(1);
+    // Initial uploads now use the same durable worker as incremental
+    // uploads.  Waiting for this request protects the UI from regressing to
+    // the synchronous endpoint, which blocks the browser on a large CSV.
+    await expect.poll(() => importApiProbe.getAsyncImportCallCount()).toBe(1);
+    expect(importApiProbe.getProcessCallCount()).toBe(0);
     await expect(importPage).toHaveURL(/#\/app\/import\/profile\/e2e-upload-session$/);
     await expect(importPage.getByRole('heading', { name: 'Kết quả kiểm tra & Thống kê dữ liệu' })).toBeVisible();
     await expect(importPage.getByText('ĐẠT YÊU CẦU')).toBeVisible();
@@ -114,8 +118,30 @@ test.describe('Nạp tệp CSV', () => {
     await expect(importPage.getByRole('alert')).toHaveCount(0);
 
     await importPage.getByRole('button', { name: /Xác nhận & Xem tổng quan tệp/ }).click();
-    await expect.poll(() => importApiProbe.getProcessCallCount()).toBe(1);
+    await expect.poll(() => importApiProbe.getAsyncImportCallCount()).toBe(1);
+    expect(importApiProbe.getProcessCallCount()).toBe(0);
     await expect(importPage.getByRole('heading', { name: 'Kết quả kiểm tra & Thống kê dữ liệu' })).toBeVisible();
+  });
+
+  test('nói rõ khi tệp bán hàng chưa đủ bằng chứng để đánh giá rủi ro tồn kho', async ({ importPage }) => {
+    await importPage.locator('input[type="file"]').setInputFiles({
+      name: 'enterprise-inventory-e2e.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'order_id,order_date,sku,product_name,category,quantity,unit_price,total_amount,cost_price,stock_on_hand,order_status\n'
+        + 'ORD-2026-101340,2026-02-07,SAFE-007,Sản phẩm Tồn Kho An Toàn 7,Mẹ & Bé,2,69550,139100,53500,32,COMPLETED\n',
+      ),
+    });
+
+    await importPage.getByRole('button', { name: 'Tiếp tục sang Xác nhận cột →' }).click();
+    const readinessWarning = importPage.getByRole('status');
+    await expect(readinessWarning).toContainText('Tệp vẫn nhập được, nhưng chưa đủ bằng chứng để chấm rủi ro');
+    await expect(readinessWarning).toContainText('Ngày chốt tồn kho');
+    await expect(readinessWarning).toContainText('Mã snapshot tồn kho');
+    await expect(readinessWarning).toContainText('Mã kho');
+    await expect(readinessWarning).toContainText('Trạng thái vòng đời SKU');
+    await expect(readinessWarning).toContainText('chưa thể đánh giá');
+    await expect(importPage.getByRole('button', { name: /Xác nhận & Xem tổng quan tệp/ })).toBeEnabled();
   });
 
   test('nạp bổ sung chạy nền, giữ người dùng ở tab trước đó và chỉ cập nhật khi job hoàn tất', async ({ page, importApiProbe }) => {
@@ -149,7 +175,7 @@ test.describe('Nạp tệp CSV', () => {
       mappingRule: {
         itemSku: 'item_sku',
         orderDate: 'order_date',
-        stock: 'quantity',
+        salesQuantity: 'quantity',
       },
     });
     await expect(page).toHaveURL(/#\/app\/dashboard$/);

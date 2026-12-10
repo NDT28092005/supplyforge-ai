@@ -44,4 +44,10 @@ test.describe('Dashboard SKU bán chậm', () => {
     await expect(unavailableRiskPage.getByRole('alert')).toContainText('Nguồn dữ liệu tạm thời chưa phản hồi.');
     await expect(unavailableRiskPage.getByRole('button', { name: 'Thử tải lại' })).toBeVisible();
   });
+
+  test('không nhầm SKU thiếu bằng chứng tồn kho với SKU rủi ro thấp', async ({ unassessedRiskPage }) => {
+    await expect(unassessedRiskPage.getByText('500 SKU chưa thể đánh giá; chúng không được xếp vào nhóm rủi ro thấp.')).toBeVisible();
+    await expect(unassessedRiskPage.getByText('Chưa có ảnh chụp tồn kho đã xác minh (500 SKU)')).toBeVisible();
+    await expect(unassessedRiskPage.getByRole('button', { name: 'Nạp tệp CSV' })).toBeVisible();
+  });
 });
