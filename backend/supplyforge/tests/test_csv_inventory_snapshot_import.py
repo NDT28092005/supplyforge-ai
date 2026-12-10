@@ -10,6 +10,7 @@ from supplyforge.models import (
     DemandReturnEvent,
     IngestionSession,
     InventoryRecord,
+    OrderItem,
     Product,
     Sku,
     SlowMovingRiskAssessment,
@@ -78,6 +79,40 @@ class CsvInventorySnapshotImportTests(TestCase):
         self.assertTrue(readiness.ready)
         self.assertEqual(readiness.capital_exposure, 8_000_000.0)
 
+    def test_sales_quantity_and_stock_on_hand_never_share_one_import_fact(self):
+        """A confirmed order quantity must not become the inventory amount."""
+        session = IngestionSession.objects.create(
+            workspace=self.workspace,
+            original_filename='separate-sales-and-stock.csv',
+            ingestion_id='IMP-SEPARATE-FACTS-001',
+        )
+        csv_payload = (
+            'order_id,item_sku,product_name,quantity,stock_on_hand,price,cost,order_date,'
+            'inventory_as_of_date,inventory_snapshot_id,warehouse_code,lifecycle_status\n'
+            'ORD-SEP-1,SKU-SEP,Separate facts,2,80,150000,100000,2026-10-29,'
+            '2026-10-29,CSV-SEP-20261029,WH-CENTRAL,ACTIVE\n'
+        )
+
+        result = DynamicFileImportService.process_batch_import(
+            io.BytesIO(csv_payload.encode('utf-8')),
+            {
+                'itemSku': 'item_sku',
+                'orderDate': 'order_date',
+                'salesQuantity': 'quantity',
+                'stockOnHand': 'stock_on_hand',
+                'price': 'price',
+                'cost': 'cost',
+            },
+            str(self.owner.id),
+            session_id=session.id,
+            workspace_id=self.workspace.id,
+            run_post_import_hooks=False,
+        )
+
+        self.assertEqual(result['rows_valid'], 1)
+        self.assertEqual(OrderItem.objects.get(sku='SKU-SEP').quantity, 2)
+        self.assertEqual(InventoryRecord.objects.get(canonical_sku='SKU-SEP').available_quantity, 80)
+
     def test_stock_column_without_snapshot_contract_is_not_promoted(self):
         session = IngestionSession.objects.create(
             workspace=self.workspace,
@@ -99,7 +134,97 @@ class CsvInventorySnapshotImportTests(TestCase):
 
         self.assertEqual(result['rows_valid'], 1)
         self.assertEqual(result['inventory_snapshots_created'], 0)
+        self.assertEqual(result['inventory_snapshot_incomplete_skus'], 1)
+        self.assertEqual(
+            result['inventory_snapshot_contract']['missing_source_fields'],
+            [
+                'INVENTORY_AS_OF_DATE_MISSING',
+                'INVENTORY_SNAPSHOT_ID_MISSING',
+                'LIFECYCLE_STATUS_MISSING',
+                'WAREHOUSE_CODE_MISSING',
+            ],
+        )
         self.assertFalse(InventoryRecord.objects.filter(canonical_sku='SKU-ORDERS-ONLY').exists())
+
+    def test_imputed_cost_cannot_make_an_inventory_snapshot_verified(self):
+        session = IngestionSession.objects.create(
+            workspace=self.workspace,
+            original_filename='price-only-snapshot.csv',
+            ingestion_id='IMP-PRICE-ONLY-SNAPSHOT',
+        )
+        csv_payload = (
+            'order_id,item_sku,product_name,quantity,stock,price,cost,order_date,'
+            'inventory_as_of_date,inventory_snapshot_id,warehouse_code,lifecycle_status\n'
+            'ORD-PRICE-ONLY,SKU-PRICE-ONLY,Price only,1,80,150000,0,2026-10-29,'
+            '2026-10-29,CSV-PRICE-ONLY,WH-CENTRAL,ACTIVE\n'
+        )
+
+        result = DynamicFileImportService.process_batch_import(
+            io.BytesIO(csv_payload.encode('utf-8')),
+            {},
+            str(self.owner.id),
+            session_id=session.id,
+            workspace_id=self.workspace.id,
+            run_post_import_hooks=False,
+        )
+
+        self.assertEqual(result['rows_valid'], 1)
+        self.assertEqual(result['inventory_snapshots_created'], 0)
+        self.assertEqual(result['inventory_snapshot_incomplete_skus'], 1)
+        self.assertFalse(InventoryRecord.objects.filter(canonical_sku='SKU-PRICE-ONLY').exists())
+
+    def test_product_stock_uses_latest_on_hand_observation_without_synthetic_or_additive_stock(self):
+        """A re-import must not turn sales volume into stock or add it twice."""
+        first = IngestionSession.objects.create(
+            workspace=self.workspace,
+            original_filename='stock-observation-first.csv',
+            ingestion_id='IMP-STOCK-OBS-FIRST',
+        )
+        first_payload = (
+            'order_id,item_sku,product_name,quantity,stock_on_hand,price,cost,order_date\n'
+            'ORD-STOCK-1,SKU-STOCK-OBS,Observed stock,3,80,150000,100000,2026-10-20\n'
+        )
+        DynamicFileImportService.process_batch_import(
+            io.BytesIO(first_payload.encode('utf-8')),
+            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'salesQuantity': 'quantity', 'stockOnHand': 'stock_on_hand'},
+            str(self.owner.id), session_id=first.id, workspace_id=self.workspace.id,
+            run_post_import_hooks=False,
+        )
+        self.assertEqual(Product.objects.get(item_sku='SKU-STOCK-OBS').stock, 80)
+
+        second = IngestionSession.objects.create(
+            workspace=self.workspace,
+            original_filename='stock-observation-second.csv',
+            ingestion_id='IMP-STOCK-OBS-SECOND',
+        )
+        second_payload = (
+            'order_id,item_sku,product_name,quantity,stock_on_hand,price,cost,order_date\n'
+            'ORD-STOCK-2,SKU-STOCK-OBS,Observed stock,4,25,150000,100000,2026-10-21\n'
+        )
+        DynamicFileImportService.process_batch_import(
+            io.BytesIO(second_payload.encode('utf-8')),
+            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'salesQuantity': 'quantity', 'stockOnHand': 'stock_on_hand'},
+            str(self.owner.id), session_type='INCREMENTAL', session_id=second.id,
+            workspace_id=self.workspace.id, run_post_import_hooks=False,
+        )
+        self.assertEqual(Product.objects.get(item_sku='SKU-STOCK-OBS').stock, 25)
+
+        no_stock = IngestionSession.objects.create(
+            workspace=self.workspace,
+            original_filename='sales-without-stock.csv',
+            ingestion_id='IMP-NO-STOCK-001',
+        )
+        no_stock_payload = (
+            'order_id,item_sku,product_name,quantity,price,cost,order_date\n'
+            'ORD-NO-STOCK-1,SKU-NO-STOCK,No stock observation,99,150000,100000,2026-10-21\n'
+        )
+        DynamicFileImportService.process_batch_import(
+            io.BytesIO(no_stock_payload.encode('utf-8')),
+            {'itemSku': 'item_sku', 'orderDate': 'order_date', 'salesQuantity': 'quantity'},
+            str(self.owner.id), session_type='INCREMENTAL', session_id=no_stock.id,
+            workspace_id=self.workspace.id, run_post_import_hooks=False,
+        )
+        self.assertEqual(Product.objects.get(item_sku='SKU-NO-STOCK').stock, 0)
 
     def test_partial_return_is_stored_as_a_net_demand_event_not_a_sale_order(self):
         session = IngestionSession.objects.create(

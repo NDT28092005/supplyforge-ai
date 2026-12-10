@@ -40,6 +40,9 @@ class LakehouseIngestionService:
         'duplicate_rows',
         'updated_rows',
         'warnings',
+        'inventory_snapshots_created',
+        'inventory_snapshot_incomplete_skus',
+        'inventory_snapshot_contract',
         'products_count',
         'orders_count',
         'order_items_count',
@@ -374,6 +377,7 @@ class LakehouseIngestionService:
             'LOW_RISK': 0,
         }
         total_skus = 0
+        data_blocked_skus = 0
         total_capital = 0.0
         at_risk_capital = 0.0
         aged_capital = 0.0
@@ -390,11 +394,19 @@ class LakehouseIngestionService:
         assessments = (
             SlowMovingRiskAssessment.objects
             .filter(session_id=version.ingestion_session_id)
-            .only('sku', 'product_name', 'risk_class', 'risk_score', 'evidence')
+            .only('sku', 'product_name', 'risk_class', 'risk_score', 'evidence', 'assessment_status')
             .iterator(chunk_size=1000)
         )
-        for sequence, assessment in enumerate(assessments):
+        sequence = 0
+        for assessment in assessments:
+            # Persisted blocked rows are audit evidence, not a low-risk
+            # portfolio. Excluding them here keeps every dashboard aggregate
+            # consistent with the operational queue API.
+            if assessment.assessment_status != 'COMPLETE':
+                data_blocked_skus += 1
+                continue
             total_skus += 1
+            sequence += 1
             if assessment.risk_class in counts:
                 counts[assessment.risk_class] += 1
 
@@ -434,8 +446,9 @@ class LakehouseIngestionService:
 
         generated_at = timezone.now()
         summary = {
-            'hasData': bool(total_skus),
+            'hasData': bool(total_skus or data_blocked_skus),
             'totalSkus': total_skus,
+            'dataBlockedSkuCount': data_blocked_skus,
             'criticalCount': counts['CRITICAL'],
             'highRiskCount': counts['HIGH_RISK'],
             'mediumRiskCount': counts['MEDIUM_RISK'],
@@ -446,7 +459,9 @@ class LakehouseIngestionService:
             'agedSkuCount': aged_sku_count,
             'riskCapitalByClassVnd': risk_capital_by_class,
             'capitalStatus': 'OBSERVED' if has_observed_inventory else (
-                'INVENTORY_INCOMPLETE' if total_skus else 'NO_DATA'
+                'INVENTORY_INCOMPLETE' if total_skus else (
+                    'ASSESSMENT_DATA_INCOMPLETE' if data_blocked_skus else 'NO_DATA'
+                )
             ),
             'topRiskSkus': [
                 candidate[3]

@@ -22,7 +22,9 @@ class SlowMovingRiskAssessment(models.Model):
     category = models.CharField(max_length=100, default='General')
 
     # Risk Metrics
-    risk_class = models.CharField(max_length=20, db_index=True)  # CRITICAL, HIGH_RISK, MEDIUM_RISK, LOW_RISK
+    # ``UNASSESSED`` means source evidence did not pass the operational
+    # readiness gate. It is deliberately not a low-risk classification.
+    risk_class = models.CharField(max_length=20, db_index=True)  # CRITICAL, HIGH_RISK, MEDIUM_RISK, LOW_RISK, UNASSESSED
     # Null unless an approved, calibrated model produced this value.  A
     # deterministic rules score is a priority, not a probability.
     risk_probability = models.FloatField(null=True, blank=True)

@@ -15,6 +15,7 @@ from supplyforge.models import (
     CapitalExposureAnalysisRecord,
     DatasetVersion,
     IngestionSession,
+    SlowMovingAssessmentRun,
     SlowMovingRiskAssessment,
 )
 from supplyforge.services.cache_policy import CachePolicy
@@ -195,9 +196,13 @@ class DashboardQueryService:
         if not session:
             return None
 
-        assessments = SlowMovingRiskAssessment.objects.filter(
+        all_assessments = SlowMovingRiskAssessment.objects.filter(
             session_id=session.id,
         )
+        # The assessment worker persists data-blocked rows for audit.  They
+        # are intentionally excluded from portfolio totals: missing source
+        # evidence is neither a safe SKU nor a zero-value inventory fact.
+        assessments = all_assessments.filter(assessment_status='COMPLETE')
         risk_counts = {risk_class: 0 for risk_class in cls.RISK_CLASSES}
         for row in assessments.values('risk_class').annotate(total=Count('id')):
             risk_class = row['risk_class']
@@ -205,7 +210,28 @@ class DashboardQueryService:
                 risk_counts[risk_class] = int(row['total'])
         total_skus = sum(risk_counts.values())
         if total_skus == 0:
-            return None
+            blocked_count = all_assessments.exclude(assessment_status='COMPLETE').count()
+            if not blocked_count:
+                return None
+            return {
+                'hasData': True,
+                'totalSkus': 0,
+                'criticalCount': 0,
+                'highRiskCount': 0,
+                'mediumRiskCount': 0,
+                'lowRiskCount': 0,
+                'dataBlockedSkuCount': blocked_count,
+                'totalCapitalExposureVnd': 0.0,
+                'atRiskCapitalVnd': 0.0,
+                'agedCapitalVnd': 0.0,
+                'agedSkuCount': 0,
+                'riskCapitalByClassVnd': {risk_class: 0.0 for risk_class in cls.RISK_CLASSES},
+                'capitalStatus': 'ASSESSMENT_DATA_INCOMPLETE',
+                'topRiskSkus': [],
+                'cacheVersion': str(CachePolicy.get_workspace_version(workspace_id)),
+                'calculatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ'),
+                **cls._dataset_metadata(workspace_id),
+            }
 
         analysis = (
             CapitalExposureAnalysisRecord.objects.filter(
@@ -404,7 +430,25 @@ class DashboardQueryService:
         if persisted_summary is not None:
             return persisted_summary
 
-        all_assessments = SlowMovingRiskAssessment.objects.filter(session__workspace_id=workspace_id)
+        # This last-resort legacy path must not blend historic imports. When a
+        # versioned operational run exists, only its completed assessments are
+        # meaningful merchant risk results.
+        active_run = (
+            SlowMovingAssessmentRun.objects.filter(
+                workspace_id=workspace_id,
+                source_type=SlowMovingAssessmentRun.SOURCE_CSV,
+                status=SlowMovingAssessmentRun.STATUS_COMPLETED,
+                is_current=True,
+            ).first()
+        )
+        all_assessments = (
+            SlowMovingRiskAssessment.objects.filter(
+                assessment_run=active_run,
+                assessment_status='COMPLETE',
+            )
+            if active_run else
+            SlowMovingRiskAssessment.objects.filter(session__workspace_id=workspace_id)
+        )
         total_skus = all_assessments.count()
         dataset_metadata = cls._dataset_metadata(workspace_id)
 

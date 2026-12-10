@@ -26,12 +26,27 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
         'ngay tao don', 'ngay tao', 'thoi gian', 'created at', 'created date',
         'transaction date', 'sale date', 'timestamp', 'order time',
     ),
+    # ``stock`` is the legacy mapping name.  It remains available as a
+    # compatibility alias for a sales-quantity column, but new import flows
+    # must use the explicit names below.  A sales fact and an on-hand
+    # inventory observation are different evidence and must never be picked
+    # from the same CSV column by accident.
     'stock': (
         'quantity', 'qty', 'so luong', 'sl', 'slbh', 'sl ban',
         'so luong ban', 'so luong dat', 'so luong giao dich',
         'purchased quantity', 'purchased qty', 'quantity purchased',
-        'order quantity', 'stock quantity', 'stock qty', 'ton', 'ton kho',
-        'stock on hand', 'inventory quantity',
+        'order quantity',
+    ),
+    'salesQuantity': (
+        'quantity', 'qty', 'so luong', 'sl', 'slbh', 'sl ban',
+        'so luong ban', 'so luong dat', 'so luong giao dich',
+        'purchased quantity', 'purchased qty', 'quantity purchased',
+        'order quantity',
+    ),
+    'stockOnHand': (
+        'stock', 'stock on hand', 'stock_on_hand', 'stock quantity', 'stock qty',
+        'ton', 'ton kho', 'inventory quantity', 'inventory_qty',
+        'available quantity', 'available stock',
     ),
     'productName': (
         'product name', 'product_name', 'item name', 'item_name', 'name',

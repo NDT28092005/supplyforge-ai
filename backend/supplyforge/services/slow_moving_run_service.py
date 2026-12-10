@@ -295,6 +295,7 @@ class SlowMovingRunService:
         source_coverage_days = cls._source_coverage_days(run, lookback_days)
         statuses: Counter[str] = Counter()
         risk_classes: Counter[str] = Counter()
+        eligibility_reasons: Counter[str] = Counter()
         records: list[SlowMovingRiskAssessment] = []
 
         for sku in sorted(set(catalog) | set(inventory)):
@@ -314,6 +315,7 @@ class SlowMovingRunService:
                 ),
             )
             statuses[eligibility] += 1
+            eligibility_reasons.update(str(reason) for reason in reasons if reason)
             evidence = cls._base_evidence(
                 run=run,
                 product=product,
@@ -338,7 +340,10 @@ class SlowMovingRunService:
                 assessment_status = 'COMPLETE'
             else:
                 score = 0.0
-                risk_class = 'LOW_RISK'
+                # An absent or unverified source fact does not prove that a
+                # SKU is safe.  Keep it out of the four merchant risk bands
+                # and make the blocking state explicit in the persisted row.
+                risk_class = 'UNASSESSED'
                 primary, supporting = [], []
                 model_version = str(policy['version'])
                 assessment_status = eligibility
@@ -378,6 +383,7 @@ class SlowMovingRunService:
             'total_skus_considered': len(records),
             'eligible_skus': statuses['ELIGIBLE'],
             'eligibility_status_counts': dict(sorted(statuses.items())),
+            'eligibility_reason_counts': dict(sorted(eligibility_reasons.items())),
             'risk_class_counts': dict(sorted(risk_classes.items())),
             'source_coverage_days': source_coverage_days,
             'lookback_days': lookback_days,

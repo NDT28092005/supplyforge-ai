@@ -41,6 +41,14 @@ class SearchFilterExportTestCase(TestCase):
             risk_class='CRITICAL',
             risk_score=0.98,
         )
+        SlowMovingRiskAssessment.objects.create(
+            session=session,
+            sku='UNASSESSED-SKU-001',
+            product_name='Thiếu snapshot tồn kho',
+            risk_class='UNASSESSED',
+            risk_score=0,
+            assessment_status='DATA_INCOMPLETE',
+        )
         response = self.client.get(url, {'format': 'csv'}, **self.auth_header)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response['Content-Type'], 'text/csv; charset=utf-8-sig')
@@ -48,7 +56,9 @@ class SearchFilterExportTestCase(TestCase):
         content = response.content.decode('utf-8-sig')
         self.assertIn('Mã sản phẩm', content)
         self.assertIn('Tên sản phẩm', content)
+        self.assertIn('Điểm ưu tiên vận hành', content)
         self.assertIn('RISK-SKU-001', content)
+        self.assertNotIn('UNASSESSED-SKU-001', content)
 
     def test_export_capital_report_csv(self):
         url = reverse('export_capital_report')

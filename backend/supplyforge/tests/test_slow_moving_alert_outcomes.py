@@ -2,6 +2,8 @@
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from django.test import TestCase
 from django.utils import timezone
@@ -394,6 +396,74 @@ class SlowMovingOutcomeTests(TestCase):
         self.assertEqual(payload['status'], 'RECORDED')
         self.assertTrue(payload['research_only'])
         self.assertEqual(payload['prediction']['uncertainty']['status'], 'REVIEW_REQUIRED')
+
+    @patch('supplyforge.services.slow_moving_candidate_shadow.ShapExplanationService._temporal_tree_shap')
+    @patch('supplyforge.services.slow_moving_candidate_shadow.TemporalCandidateModelService')
+    def test_shadow_capture_persists_only_validated_tree_shap_with_its_prediction(self, candidate_service, tree_shap):
+        """A SHADOW prediction gets TreeSHAP only when additivity succeeds."""
+        assessment = self._assessment(sku='TEMP-SHAP')
+        SlowMovingOutcomeService.capture_run(self.run)
+        candidate = Mock()
+        candidate.status.return_value = SimpleNamespace(
+            available=True,
+            code='READY',
+            model_version='temporal-test-v1',
+            serving_state='SHADOW',
+            calibrated=True,
+            uncertainty_ready=True,
+        )
+        candidate.get_model_and_contract.return_value = (object(), ['historical_total_qty', 'sales_qty_7d'])
+        candidate.predict.return_value = {
+            'model_name': 'RandomForest',
+            'model_version': 'temporal-test-v1',
+            'serving_state': 'SHADOW',
+            'feature_schema_version': 'temporal-demand-risk-v2',
+            'ground_truth_schema_version': 'temporal-demand-ground-truth-v2',
+            'ground_truth_status': 'FROZEN_APPROVED',
+            'ground_truth_thresholds': {'high_risk_future_quantity_max': 5},
+            'operating_mode': 'balanced',
+            'risk_class': 'HIGH_RISK',
+            'risk_probability': 0.8,
+            'raw_high_risk_probability': 0.75,
+            'feature_values': {'historical_total_qty': 12.0, 'sales_qty_7d': 1.0},
+            'decision_cutoff': self.cutoff.isoformat(),
+            'uncertainty': {'prediction_set': ['HIGH_RISK'], 'status': 'MODEL_SIGNAL_AVAILABLE'},
+        }
+        candidate_service.return_value = candidate
+        tree_shap.return_value = (
+            [{
+                'feature_name': 'Sản lượng hoàn tất tích lũy',
+                'feature_key': 'historical_total_qty',
+                'feature_value': 12.0,
+                'formatted_value': '12 đơn vị',
+                'shap_value': 0.2,
+                'impact': 'Tăng rủi ro bán chậm (+)',
+            }],
+            {'expected': 0.75, 'computed': 0.75, 'passed': True},
+        )
+
+        result = SlowMovingCandidateShadowService.capture_run(str(self.run.id))
+
+        self.assertEqual(result['recorded'], 1)
+        cohort = SlowMovingOutcomeCohort.objects.get(assessment=assessment)
+        explanation = cohort.model_diagnostic_json['explanation']
+        self.assertEqual(explanation['engine'], 'TREESHAP')
+        self.assertTrue(explanation['additivity']['passed'])
+        tree_shap.assert_called_once()
+
+        response = self.client.get(f'/api/v1/risk/assessments/{assessment.id}/temporal-research')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['explanation']['engine'], 'TREESHAP')
+        self.assertEqual(response.json()['explanation']['contributions'][0]['feature_key'], 'historical_total_qty')
+
+    def test_failed_tree_shap_additivity_is_explicitly_unavailable(self):
+        evidence = SlowMovingCandidateShadowService._unavailable_explanation(
+            'ADDITIVITY_CHECK_FAILED', additivity={'passed': False},
+        )
+
+        self.assertEqual(evidence['engine'], 'EXPLANATION_UNAVAILABLE')
+        self.assertEqual(evidence['status'], 'UNAVAILABLE')
+        self.assertFalse(evidence['additivity']['passed'])
 
     def test_quality_metrics_use_opened_alerts_for_precision_and_all_eligible_for_recall(self):
         self._assessment('SKU-TP', opened=True)

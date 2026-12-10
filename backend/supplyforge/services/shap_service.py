@@ -456,11 +456,23 @@ class ShapExplanationService:
         }
 
     @staticmethod
-    def _temporal_tree_shap(pred_result):
-        """Explain the exact 19-feature estimator, never the legacy proxy."""
+    def _temporal_tree_shap(pred_result, *, model=None, feature_columns=None):
+        """Explain the exact temporal estimator, never the legacy proxy.
+
+        ``model`` and ``feature_columns`` allow a caller which has just made
+        a governed prediction to explain that *same loaded artifact*.  This
+        avoids a second manifest lookup racing a model deployment between
+        prediction and explanation.  The public XAI path can still omit both
+        arguments and use the independently validated candidate loader.
+        """
         import shap
 
-        model, feature_cols = TemporalCandidateModelService().get_model_and_contract()
+        if (model is None) != (feature_columns is None):
+            raise ValueError("Temporal TreeSHAP requires both model and feature contract together.")
+        if model is None:
+            model, feature_cols = TemporalCandidateModelService().get_model_and_contract()
+        else:
+            feature_cols = list(feature_columns)
         feature_vector = np.asarray(pred_result["feature_vector"], dtype=float)
         explainer = shap.TreeExplainer(model)
         values = explainer.shap_values(feature_vector)

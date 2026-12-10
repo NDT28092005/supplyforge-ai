@@ -48,7 +48,8 @@ class GeminiColumnMappingService:
         name_idx = unique_header_index(headers, 'productName')
         price_idx = unique_header_index(headers, 'price')
         cost_idx = unique_header_index(headers, 'cost')
-        stock_idx = unique_header_index(headers, 'stock')
+        sales_quantity_idx = unique_header_index(headers, 'salesQuantity')
+        stock_on_hand_idx = unique_header_index(headers, 'stockOnHand')
         date_idx = unique_header_index(headers, 'orderDate')
         expiry_idx = unique_header_index(headers, 'expirationDate')
 
@@ -57,7 +58,7 @@ class GeminiColumnMappingService:
 
         return {
             "sku_column_index": sku_idx,
-            "quantity_column_index": stock_idx,
+            "quantity_column_index": sales_quantity_idx,
             "selling_price_column_index": price_idx,
             "cost_price_column_index": cost_idx,
             "record_date_column_index": date_idx,
@@ -70,7 +71,11 @@ class GeminiColumnMappingService:
             "item_sku": header_at(sku_idx),
             "price": header_at(price_idx),
             "cost": header_at(cost_idx),
-            "stock": header_at(stock_idx),
+            "salesQuantity": header_at(sales_quantity_idx),
+            "stockOnHand": header_at(stock_on_hand_idx),
+            # Compatibility payload for older callers that still read
+            # ``stock`` as their transaction-quantity column.
+            "stock": header_at(sales_quantity_idx),
             "date": header_at(date_idx),
         }
 
@@ -290,11 +295,20 @@ class DynamicFileImportService:
         price_idx = find_index('price', ['giá bán', 'unit price', 'selling price', 'price', 'giá'])
         cost_idx = find_index('cost', ['giá vốn', 'cost price', 'cost', 'vốn'])
 
-        stock_idx = find_index('stock', [])
-        # The confirmed "Số lượng" column is the demand quantity and, when
-        # present, the product stock projection.  Keeping one index avoids a
-        # legacy fallback reading two different columns for the same field.
-        qty_idx = stock_idx
+        # New mapping contracts keep sales quantity and current stock apart.
+        # ``stock`` remains a read-only compatibility key for mapping payloads
+        # emitted by older web clients; it means sales quantity, never stock
+        # on hand.  This prevents an inventory export from inflating demand or
+        # a sales export from being presented as an inventory snapshot.
+        qty_idx = find_index('salesQuantity', [])
+        if qty_idx is None:
+            qty_idx = find_index('stock', [])
+        stock_idx = find_index('stockOnHand', [])
+        # Never hydrate both facts from the same physical column.  A legacy
+        # payload that only supplies ``stock`` continues to import sales, but
+        # it cannot silently manufacture an inventory snapshot as well.
+        if stock_idx == qty_idx:
+            stock_idx = None
         date_idx = find_index('orderDate', ['ngày tạo đơn', 'order date', 'ngày tạo', 'created at', 'date', 'ngày'])
         order_id_idx = find_index('orderId', ['mã đơn hàng', 'mã đơn', 'order id', 'order no', 'order'])
         buyer_idx = find_index('buyerUsername', ['buyer username', 'khách hàng', 'buyer'])
@@ -322,6 +336,23 @@ class DynamicFileImportService:
             'lifecycleStatus',
             ['lifecycle status', 'sku lifecycle', 'trạng thái vòng đời'],
         )
+        # A stock observation becomes verified inventory evidence only when
+        # this complete source contract is supplied.  The import itself still
+        # succeeds without it, but the operational risk run must surface a
+        # data-blocked state rather than infer safety/capital from sales rows.
+        inventory_contract_columns = {
+            'STOCK_ON_HAND_MISSING': stock_idx,
+            'SOURCE_COST_MISSING': cost_idx,
+            'INVENTORY_AS_OF_DATE_MISSING': inventory_as_of_idx,
+            'INVENTORY_SNAPSHOT_ID_MISSING': inventory_snapshot_id_idx,
+            'WAREHOUSE_CODE_MISSING': warehouse_idx,
+            'LIFECYCLE_STATUS_MISSING': lifecycle_idx,
+        }
+        missing_inventory_contract_fields = sorted(
+            reason for reason, index in inventory_contract_columns.items()
+            if index is None
+        )
+        inventory_contract_headers_complete = not missing_inventory_contract_fields
 
         # Only hydrate existing facts that can collide with this bounded batch.
         # Loading every historical order/item turns an incremental import into
@@ -538,6 +569,10 @@ class DynamicFileImportService:
             # --- IR-010 Rule 4: Revenue / Price & Cost check ---
             price_val = parse_decimal(raw_price)
             cost_val = parse_decimal(raw_cost)
+            # Preserve whether the merchant actually supplied cost. A later
+            # display-only estimate must never satisfy the verified-inventory
+            # contract for capital/risk decisions.
+            source_cost_is_present = cost_val > 0
             if not is_return_event and price_val <= 0 and cost_val <= 0:
                 rows_rejected_count += 1
                 rejected_rows_log.append({
@@ -703,11 +738,11 @@ class DynamicFileImportService:
             if price_val > 0: cat['price'] = price_val
             if cost_val > 0: cat['cost'] = cost_val
 
-            inventory_evidence_columns_present = any(
-                index is not None
-                for index in (inventory_as_of_idx, inventory_snapshot_id_idx, lifecycle_idx)
-            )
-            if inventory_evidence_columns_present:
+            if not inventory_contract_headers_complete:
+                if sku_val not in inventory_evidence_incomplete_skus:
+                    inventory_evidence_incomplete_skus.add(sku_val)
+                    warnings_count += 1
+            else:
                 inventory_as_of = parse_date(raw_inventory_as_of)
                 lifecycle_status = str(raw_lifecycle_status or '').strip().upper()
                 warehouse_for_snapshot = str(warehouse_code or '').strip()
@@ -718,7 +753,7 @@ class DynamicFileImportService:
                     and lifecycle_status in {'ACTIVE', 'DISCONTINUED', 'ARCHIVED', 'INACTIVE'}
                     and stock_val is not None
                     and stock_val >= 0
-                    and cost_val > 0
+                    and source_cost_is_present
                 )
                 if not snapshot_is_complete:
                     # Sales remain usable; only the optional capital claim is
@@ -851,7 +886,13 @@ class DynamicFileImportService:
 
         for sku_val, cat in sku_catalog.items():
             existing_p = existing_products_dict.get(sku_val)
-            calculated_stock = cat['stock'] if (cat.get('stock') is not None and cat['stock'] > 0) else max(1, int(cat['total_qty'] * 0.08))
+            # ``Product.stock`` is convenience metadata only; it is never
+            # proof for a risk/capital decision (that requires an explicit
+            # ``InventoryRecord`` snapshot below).  Do not invent stock from
+            # historical sales and do not add the same on-hand observation on
+            # every re-import.  When the source gives on-hand stock, retain
+            # its most recent stated value, including a legitimate zero.
+            observed_stock = cat['stock'] if cat.get('stock') is not None else None
 
             prod_lineage = {**base_lineage_meta, "record_id": sku_val, "record_type": "product"}
 
@@ -859,7 +900,8 @@ class DynamicFileImportService:
                 # Update existing product price, cost, stock, and lineage history
                 if cat['price'] > 0: existing_p.price = cat['price']
                 if cat['cost'] > 0: existing_p.cost = cat['cost']
-                if calculated_stock > 0: existing_p.stock = (existing_p.stock or 0) + calculated_stock
+                if observed_stock is not None:
+                    existing_p.stock = observed_stock
                 existing_p.updated_at = timezone.now()
                 if not existing_p.canonical_sku:
                     existing_p.canonical_sku = sku_val
@@ -886,7 +928,7 @@ class DynamicFileImportService:
                     canonical_sku=sku_val,
                     price=cat['price'],
                     cost=cat['cost'],
-                    stock=calculated_stock,
+                    stock=observed_stock or 0,
                     third_party_id=f"csv_import_{import_time}",
                     created_at=cat['min_date'],
                     updated_at=timezone.now(),
@@ -1243,6 +1285,19 @@ class DynamicFileImportService:
             "inventory_snapshot_incomplete_skus": len(
                 inventory_evidence_incomplete_skus | inventory_evidence_conflict_skus
             ),
+            "inventory_snapshot_contract": {
+                "status": (
+                    "COMPLETE"
+                    if not (inventory_evidence_incomplete_skus | inventory_evidence_conflict_skus)
+                    else "INCOMPLETE"
+                ),
+                "missing_source_fields": missing_inventory_contract_fields,
+                "source_sku_count": len(sku_catalog),
+                "verified_snapshot_sku_count": len(inventory_evidence_by_sku),
+                "data_blocked_sku_count": len(
+                    inventory_evidence_incomplete_skus | inventory_evidence_conflict_skus
+                ),
+            },
             "products_count": Product.objects.filter(user_id=user_id, workspace_id=workspace_id).count(),
             "orders_count": Order.objects.filter(user_id=user_id, workspace_id=workspace_id).count(),
             "order_items_count": OrderItem.objects.filter(

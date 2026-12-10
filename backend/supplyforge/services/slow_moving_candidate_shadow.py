@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from collections import defaultdict
 from typing import Any
 
+import numpy as np
+
 from supplyforge.models import SlowMovingAssessmentRun, SlowMovingOutcomeCohort
+from supplyforge.services.shap_service import ShapExplanationService
 from supplyforge.services.slow_moving_quality_policy import load_slow_moving_quality_policy
 from supplyforge.services.temporal_candidate_model import (
     TemporalCandidateModelService,
@@ -22,6 +26,9 @@ from supplyforge.services.temporal_feature_service import CONTRACT_PATH
 
 
 HIGH_RISK_CLASSES = {'CRITICAL', 'HIGH_RISK'}
+logger = logging.getLogger(__name__)
+
+
 class SlowMovingCandidateShadowService:
     """Run governed temporal inference only as immutable shadow evidence."""
 
@@ -55,6 +62,77 @@ class SlowMovingCandidateShadowService:
         return hashlib.sha256(raw).hexdigest()
 
     @classmethod
+    def _tree_shap_evidence(cls, *, candidate, prediction: dict[str, Any], status) -> dict[str, Any]:
+        """Create immutable TreeSHAP evidence for the exact shadow prediction.
+
+        The temporal candidate remains research-only in SHADOW/CANARY, but a
+        result shown to a merchant must still be traceable to the same loaded
+        model, feature order and raw probability used for that prediction.
+        Failure to meet any of those conditions is represented explicitly;
+        the legacy linear proxy is never substituted here.
+        """
+        if prediction.get('model_version') != getattr(status, 'model_version', None):
+            return cls._unavailable_explanation('MODEL_VERSION_MISMATCH')
+        if prediction.get('serving_state') != getattr(status, 'serving_state', None):
+            return cls._unavailable_explanation('SERVING_STATE_MISMATCH')
+
+        values = prediction.get('feature_values')
+        if not isinstance(values, dict):
+            return cls._unavailable_explanation('FEATURE_VALUES_MISSING')
+        try:
+            model, feature_columns = candidate.get_model_and_contract()
+            if not feature_columns or any(column not in values for column in feature_columns):
+                return cls._unavailable_explanation('FEATURE_CONTRACT_MISMATCH')
+            feature_vector = np.asarray(
+                [[float(values[column]) for column in feature_columns]], dtype=float,
+            )
+            if feature_vector.shape != (1, len(feature_columns)) or not np.isfinite(feature_vector).all():
+                return cls._unavailable_explanation('FEATURE_VALUES_INVALID')
+            raw_probability = float(prediction.get('raw_high_risk_probability'))
+            if not 0.0 <= raw_probability <= 1.0:
+                return cls._unavailable_explanation('RAW_PROBABILITY_INVALID')
+            contributions, additivity = ShapExplanationService._temporal_tree_shap(
+                {
+                    'feature_vector': feature_vector,
+                    'prediction': {'raw_probability': raw_probability},
+                },
+                model=model,
+                feature_columns=feature_columns,
+            )
+            if not isinstance(additivity, dict) or not additivity.get('passed'):
+                return cls._unavailable_explanation('ADDITIVITY_CHECK_FAILED', additivity=additivity)
+            return {
+                'engine': 'TREESHAP',
+                'status': 'RECORDED',
+                'feature_contract_checksum': cls._feature_checksum(
+                    {column: values[column] for column in feature_columns}
+                ),
+                'feature_count': len(feature_columns),
+                'additivity': additivity,
+                'contributions': contributions,
+            }
+        except Exception:
+            # A failure must not affect the deterministic operational run or
+            # turn into a misleading heuristic explanation.  The detailed
+            # traceback stays in server logs; persisted evidence is bounded.
+            logger.warning(
+                'Temporal TreeSHAP unavailable for candidate %s.',
+                prediction.get('model_version'), exc_info=True,
+            )
+            return cls._unavailable_explanation('TREESHAP_RUNTIME_UNAVAILABLE')
+
+    @staticmethod
+    def _unavailable_explanation(reason: str, *, additivity: dict[str, Any] | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            'engine': 'EXPLANATION_UNAVAILABLE',
+            'status': 'UNAVAILABLE',
+            'reason': reason,
+        }
+        if isinstance(additivity, dict):
+            payload['additivity'] = additivity
+        return payload
+
+    @classmethod
     def capture_run(cls, run_id: str, *, batch_size: int = 250) -> dict[str, Any]:
         """Capture calibrated diagnostics in batches without changing rule output."""
         run = SlowMovingAssessmentRun.objects.select_related('workspace').get(id=run_id)
@@ -85,6 +163,8 @@ class SlowMovingCandidateShadowService:
             if (
                 prior.get('status') == cls.DIAGNOSTIC_STATUS_RECORDED
                 and prior.get('model_version') == status.model_version
+                and (prior.get('explanation') or {}).get('engine') == 'TREESHAP'
+                and bool(((prior.get('explanation') or {}).get('additivity') or {}).get('passed'))
             ):
                 skipped += 1
                 continue
@@ -99,6 +179,11 @@ class SlowMovingCandidateShadowService:
                     skipped += 1
                     continue
                 values = dict(prediction.get('feature_values') or {})
+                explanation = cls._tree_shap_evidence(
+                    candidate=candidate,
+                    prediction=prediction,
+                    status=status,
+                )
                 cohort.model_diagnostic_json = {
                     'status': cls.DIAGNOSTIC_STATUS_RECORDED,
                     'model_name': prediction.get('model_name'),
@@ -120,6 +205,10 @@ class SlowMovingCandidateShadowService:
                     # This is stored with the same frozen operational cohort.
                     # It is deliberately not merged into the rule assessment.
                     'uncertainty': prediction.get('uncertainty'),
+                    # TreeSHAP is valid only for this saved candidate
+                    # prediction.  It is never regenerated from mutable
+                    # current SKU data in the merchant-facing queue.
+                    'explanation': explanation,
                 }
                 cohort.save(update_fields=['model_diagnostic_json', 'updated_at'])
                 recorded += 1

@@ -12,6 +12,41 @@ from django.http import HttpResponse, JsonResponse
 from django.views import View
 
 
+def _operational_export_assessments(workspace_id):
+    """Return one merchant-facing assessment scope for exports.
+
+    Reports must follow the same current-run and readiness rules as the risk
+    dashboard.  In particular, an incomplete assessment must never turn into
+    a row labelled "An toàn" merely because it has a zero score.
+    """
+    from supplyforge.models import SlowMovingAssessmentRun, SlowMovingRiskAssessment
+
+    current_run = (
+        SlowMovingAssessmentRun.objects.filter(
+            workspace_id=workspace_id,
+            source_type=SlowMovingAssessmentRun.SOURCE_CSV,
+            source_key='CSV',
+            status=SlowMovingAssessmentRun.STATUS_COMPLETED,
+            is_current=True,
+        )
+        .order_by('-completed_at', '-created_at')
+        .first()
+    )
+    if current_run:
+        return SlowMovingRiskAssessment.objects.filter(
+            assessment_run=current_run,
+            assessment_status='COMPLETE',
+        )
+    # Older workspace data did not have a versioned run. Preserve the export
+    # contract for those records, but still exclude explicit data-blocked
+    # outcomes and never mix them with a current operational run.
+    return SlowMovingRiskAssessment.objects.filter(
+        session__workspace_id=workspace_id,
+        assessment_run__isnull=True,
+        assessment_status='COMPLETE',
+    )
+
+
 def _workspace_id_or_unauthenticated(request):
     """Return the server-validated workspace or a consistent 401 response."""
     workspace_id = getattr(request, "workspace_id", None)
@@ -60,33 +95,38 @@ class ExportRiskReportView(View):
             "bao_cao_rui_ro_ton_kho.csv",
             [
                 "Mã sản phẩm", "Tên sản phẩm", "Danh mục", "Mức rủi ro",
-                "Xác suất rủi ro (%)", "Số ngày tồn kho (DSLS)",
+                "Điểm ưu tiên vận hành (0–100)", "Số ngày tồn kho (DSLS)",
                 "Tốc độ bán (sp/ngày)", "Giá trị vốn kẹt (VND)",
                 "Mô hình sức mua", "Đánh giá AI",
             ],
         )
 
-        from supplyforge.models import SlowMovingRiskAssessment
-
-        assessments = SlowMovingRiskAssessment.objects.filter(
-            session__workspace_id=workspace_id
-        ).order_by("-risk_score")[:500]
+        assessments = _operational_export_assessments(workspace_id).order_by("-priority_score", "-risk_score", "sku")[:500]
         for assessment in assessments:
             evidence = assessment.evidence or {}
             risk_class = {
                 "CRITICAL": "Rủi ro rất cao",
                 "HIGH_RISK": "Rủi ro cao",
                 "MEDIUM_RISK": "Cần theo dõi",
-            }.get(assessment.risk_class, "An toàn")
+                "LOW_RISK": "Rủi ro thấp",
+            }.get(assessment.risk_class, "Chưa thể đánh giá")
+            priority = assessment.priority_score if assessment.priority_score is not None else assessment.risk_score
+            readiness = evidence.get('inventory_readiness') or {}
+            observed_capital = (
+                assessment.capital_exposure_vnd
+                if assessment.capital_exposure_vnd is not None
+                else evidence.get('capital_exposure_vnd')
+            )
+            capital = observed_capital if readiness.get('status') == 'READY' else None
             write_row([
                 assessment.sku,
                 assessment.product_name or assessment.sku,
                 assessment.category or "",
                 risk_class,
-                f"{assessment.risk_score:.1f}%",
+                f"{float(priority):.1f}",
                 evidence.get("dsls", 0),
                 evidence.get("sales_velocity_90d", 0),
-                assessment.risk_score * 1_000_000,
+                capital if capital is not None else "Chưa đủ dữ liệu tồn kho đã xác minh",
                 evidence.get("demand_pattern", ""),
                 ", ".join(assessment.diagnostics) if assessment.diagnostics else "",
             ])
@@ -109,16 +149,23 @@ class ExportCapitalReportView(View):
             ],
         )
 
-        from supplyforge.models import SlowMovingRiskAssessment
-
-        assessments = SlowMovingRiskAssessment.objects.filter(
-            session__workspace_id=workspace_id
-        ).order_by("-risk_score")[:500]
+        assessments = _operational_export_assessments(workspace_id).order_by("-priority_score", "-risk_score", "sku")[:500]
         for assessment in assessments:
             evidence = assessment.evidence or {}
-            days_slow = evidence.get("dsls", 0)
-            capital = assessment.risk_score * 1_000_000
-            opportunity_cost = capital * 0.12 / 365 * max(1, days_slow)
+            try:
+                days_slow = max(0.0, float(evidence.get("dsls") or 0))
+            except (TypeError, ValueError):
+                days_slow = 0.0
+            readiness = evidence.get('inventory_readiness') or {}
+            observed_capital = (
+                assessment.capital_exposure_vnd
+                if assessment.capital_exposure_vnd is not None
+                else evidence.get('capital_exposure_vnd')
+            )
+            capital = float(observed_capital) if (
+                readiness.get('status') == 'READY' and observed_capital is not None
+            ) else None
+            opportunity_cost = capital * 0.12 / 365 * max(1, days_slow) if capital is not None else None
             aging_bucket = (
                 "Trên 90 ngày" if days_slow > 90 else
                 "61-90 ngày" if days_slow > 60 else
@@ -127,22 +174,23 @@ class ExportCapitalReportView(View):
             )
             recoverable = capital * (
                 0.6 if assessment.risk_class in {"CRITICAL", "HIGH_RISK"} else 0.85
-            )
+            ) if capital is not None else None
             risk_class = {
                 "CRITICAL": "Rủi ro rất cao",
                 "HIGH_RISK": "Rủi ro cao",
                 "MEDIUM_RISK": "Cần theo dõi",
-            }.get(assessment.risk_class, "An toàn")
+                "LOW_RISK": "Rủi ro thấp",
+            }.get(assessment.risk_class, "Chưa thể đánh giá")
             write_row([
                 assessment.sku,
                 assessment.product_name or assessment.sku,
                 assessment.category or "",
                 risk_class,
-                days_slow,
-                int(capital),
-                int(opportunity_cost),
+                int(days_slow),
+                int(capital) if capital is not None else "Chưa đủ dữ liệu tồn kho đã xác minh",
+                int(opportunity_cost) if opportunity_cost is not None else "Chưa đủ dữ liệu",
                 aging_bucket,
-                int(recoverable),
+                int(recoverable) if recoverable is not None else "Chưa đủ dữ liệu",
             ])
         return response
 

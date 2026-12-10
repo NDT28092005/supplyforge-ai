@@ -8,7 +8,7 @@ import { PageMotionDirective } from '../core/motion/page-motion.directive';
 import { buildSafeCsv, downloadCsv } from '../core/utils/safe-csv';
 import { catchError, forkJoin, of } from 'rxjs';
 
-export interface ShapFactorItem {
+export interface DiagnosticFactorItem {
   label: string;
   subDesc: string;
   impactText: string;
@@ -48,7 +48,7 @@ export interface SkuRiskItem {
   forecastTrend: string | null;
   forecastModel: string | null;
 
-  shapFactors: ShapFactorItem[];
+  diagnosticFactors: DiagnosticFactorItem[];
   conclusion: string;
 }
 
@@ -71,6 +71,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
   odooConnections: any[] = [];
   selectedOdooConnectionId = '';
   sourceMetadata: any = null;
+  assessmentReadiness: any = null;
   qualityReport: any = null;
   alertHealth: any = null;
   remediations: any[] = [];
@@ -167,6 +168,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
       this.hasNextRiskPage = false;
       this.riskSummary = { total_skus: 0, critical: 0, high_risk: 0, medium_risk: 0, low_risk: 0 };
       this.sourceMetadata = null;
+      this.assessmentReadiness = null;
       this.qualityReport = null;
       this.dataState = 'empty';
       this.tableLoading = false;
@@ -185,6 +187,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
       next: ({ list, summary }: any) => {
         const res = list;
         this.sourceMetadata = summary?.source || res?.source || null;
+        this.assessmentReadiness = summary?.readiness || res?.readiness || null;
         this.riskSummary = {
           total_skus: Number(summary?.total_skus || 0),
           critical: Number(summary?.critical || 0),
@@ -253,6 +256,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
     this.selectedRiskFilter = '';
     this.searchTerm = '';
     this.sourceMetadata = null;
+    this.assessmentReadiness = null;
     this.qualityReport = null;
     this.alertHealth = null;
     this.remediations = [];
@@ -307,6 +311,10 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
 
   get temporalCandidate(): any {
     return this.temporalDiagnostics?.candidate || null;
+  }
+
+  get sourceModelEvidence(): any {
+    return this.sourceMetadata?.model_evidence || null;
   }
 
   get temporalUncertainty(): any {
@@ -436,7 +444,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
 
     // These are persisted diagnostic signals from the risk pipeline, not
     // synthetic SHAP scores produced by the UI.
-    const shapFactors = this.buildDiagnosticFactors(
+    const diagnosticFactors = this.buildDiagnosticFactors(
       [...(a.primary_signals || []), ...(a.supporting_signals || []), ...(a.diagnostics || [])],
       ev,
       velocity,
@@ -483,7 +491,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
       forecastTrend: (a.forecast_trend ?? ev.forecast_trend ?? null) as string | null,
       forecastModel: (a.forecast_model ?? ev.forecast_model ?? null) as string | null,
 
-      shapFactors: shapFactors,
+      diagnosticFactors: diagnosticFactors,
       conclusion: conclusion
     };
   }
@@ -494,9 +502,9 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
     return Number.isFinite(numberValue) ? numberValue : null;
   }
 
-  private buildDiagnosticFactors(signals: unknown[], evidence: any, velocity: number, dslsDays: number): ShapFactorItem[] {
+  private buildDiagnosticFactors(signals: unknown[], evidence: any, velocity: number, dslsDays: number): DiagnosticFactorItem[] {
     const uniqueSignals = [...new Set(signals.filter((signal): signal is string => typeof signal === 'string'))];
-    const descriptions: Record<string, Pick<ShapFactorItem, 'label' | 'subDesc' | 'impactText' | 'severity'>> = {
+    const descriptions: Record<string, Pick<DiagnosticFactorItem, 'label' | 'subDesc' | 'impactText' | 'severity'>> = {
       LOW_SALES_VELOCITY: {
         label: 'Tốc độ bán hàng thấp',
         subDesc: `Tốc độ ghi nhận: ${velocity} sản phẩm/ngày.`,
@@ -554,7 +562,7 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
       }
     };
 
-    const factors = uniqueSignals.map((signal) => descriptions[signal]).filter(Boolean) as Array<Pick<ShapFactorItem, 'label' | 'subDesc' | 'impactText' | 'severity'>>;
+    const factors = uniqueSignals.map((signal) => descriptions[signal]).filter(Boolean) as Array<Pick<DiagnosticFactorItem, 'label' | 'subDesc' | 'impactText' | 'severity'>>;
     if (factors.length === 0) {
       return [{
         label: 'Chưa có tín hiệu chẩn đoán chi tiết',
@@ -563,6 +571,54 @@ export class SlowMovingRiskDashboardComponent implements OnInit, OnDestroy {
       }];
     }
     return factors.map((factor) => ({ ...factor, score: 0, pct: 0 }));
+  }
+
+  get readinessReasonEntries(): Array<{ code: string; count: number }> {
+    const reasons = this.assessmentReadiness?.reason_counts || {};
+    return Object.entries(reasons)
+      .map(([code, count]) => ({ code, count: Number(count) || 0 }))
+      .sort((left, right) => right.count - left.count || left.code.localeCompare(right.code))
+      .slice(0, 4);
+  }
+
+  readinessReasonLabel(code: string): string {
+    const labels: Record<string, string> = {
+      NO_VERIFIED_INVENTORY_SNAPSHOT: 'Chưa có ảnh chụp tồn kho đã xác minh',
+      INVENTORY_SNAPSHOT_UNVERIFIED: 'Ảnh chụp tồn kho chưa được xác minh',
+      INVENTORY_SNAPSHOT_STALE: 'Ảnh chụp tồn kho đã cũ',
+      SELLABLE_START_UNVERIFIED: 'Chưa xác nhận thời điểm SKU có thể bán',
+      SOURCE_COVERAGE_TOO_SHORT: 'Lịch sử nguồn chưa đủ dài',
+      SKU_HISTORY_TOO_SHORT: 'Lịch sử của SKU chưa đủ dài',
+      CATALOG_CONTEXT_UNCONFIRMED: 'Chưa xác nhận ngữ cảnh danh mục',
+      AVAILABLE_STOCK_MISSING: 'Thiếu số lượng tồn khả dụng',
+      LIFECYCLE_UNKNOWN: 'Chưa có trạng thái vòng đời SKU',
+    };
+    return labels[code] || code;
+  }
+
+  get modelEvidenceLabel(): string {
+    const evidence = this.sourceModelEvidence;
+    const candidate = evidence?.candidate || this.temporalCandidate;
+    if (!candidate?.available) {
+      const legacyModel = evidence?.legacy_xai_model;
+      if (legacyModel?.available && legacyModel?.tree_shap_status === 'READY') {
+        return `Dashboard dùng quy tắc ưu tiên vận hành. Model XGBoost ${legacyModel.model_version || ''} và TreeSHAP sẵn sàng ở luồng XAI riêng, nhưng không được dùng để chấm CSV hiện tại vì chưa có temporal candidate đã kiểm chứng.`;
+      }
+      return 'Dashboard đang dùng quy tắc ưu tiên vận hành; chưa có model thời gian đã kiểm chứng cho nguồn hiện tại.';
+    }
+    const treeShapState = evidence?.tree_shap?.status;
+    const treeShapNote = treeShapState === 'AVAILABLE_FOR_SAVED_CANDIDATE_PREDICTIONS'
+      ? 'TreeSHAP chỉ hiện cho prediction đã lưu và đã kiểm tra.'
+      : 'Chưa có TreeSHAP đã lưu cho lần chạy này.';
+    if (candidate.serving_state === 'ACTIVE') {
+      return `Model ${candidate.model_version || ''} đã được phê duyệt để phục vụ theo governance; ${treeShapNote}`;
+    }
+    return `Model ${candidate.model_version || ''} đang ở chế độ ${candidate.serving_state || 'nghiên cứu'} để đối chiếu; không thay đổi điểm ưu tiên. ${treeShapNote}`;
+  }
+
+  get treeShapContributions(): any[] {
+    const contributions = this.temporalResearch?.explanation?.contributions;
+    return Array.isArray(contributions) ? contributions.slice(0, 5) : [];
   }
 
   get filteredItems(): SkuRiskItem[] {

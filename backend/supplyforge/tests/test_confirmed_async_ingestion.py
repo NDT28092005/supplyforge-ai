@@ -85,6 +85,48 @@ class ConfirmedAsyncIngestionTests(TestCase):
 
     @patch('supplyforge.services.ingestion_jobs.dispatch_import_job', return_value='celery-task-id')
     @patch('supplyforge.views.ingestion.StorageBackend.exists', return_value=True)
+    def test_sales_quantity_and_stock_on_hand_are_confirmed_independently(self, _exists, dispatch):
+        self.session.headers_json = [
+            'sku', 'order_date', 'quantity', 'stock_on_hand', 'product_name',
+        ]
+        self.session.save(update_fields=['headers_json'])
+
+        response = self.client.post('/api/v2/ingestion/process-async', {
+            'sessionId': str(self.session.id),
+            'mappingRule': {
+                'itemSku': 'sku',
+                'orderDate': 'order_date',
+                'salesQuantity': 'quantity',
+                'stockOnHand': 'stock_on_hand',
+                'productName': 'product_name',
+            },
+        }, format='json')
+
+        self.assertEqual(response.status_code, 202)
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.column_mapping_json['salesQuantity'], 'quantity')
+        self.assertEqual(self.session.column_mapping_json['stockOnHand'], 'stock_on_hand')
+        dispatch.assert_called_once()
+
+    @patch('supplyforge.views.ingestion.StorageBackend.exists', return_value=True)
+    def test_mapping_cannot_use_one_column_for_sales_and_stock(self, _exists):
+        response = self.client.post('/api/v2/ingestion/process-async', {
+            'sessionId': str(self.session.id),
+            'mappingRule': {
+                'itemSku': 'sku',
+                'orderDate': 'order_date',
+                'salesQuantity': 'quantity',
+                'stockOnHand': 'quantity',
+            },
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['code'], 'INVALID_MAPPING')
+        self.assertTrue(response.json()['mappingCollision'])
+        self.assertFalse(BackgroundJob.objects.filter(ingestion_session=self.session).exists())
+
+    @patch('supplyforge.services.ingestion_jobs.dispatch_import_job', return_value='celery-task-id')
+    @patch('supplyforge.views.ingestion.StorageBackend.exists', return_value=True)
     def test_confirmed_mapping_creates_one_background_job_and_keeps_old_dataset_published(self, _exists, dispatch):
         mapping = {
             'itemSku': 'sku',

@@ -25,6 +25,82 @@ from src.analytics.risk_assessment_assembler import RiskAssessmentAssembler
 logger = logging.getLogger(__name__)
 
 
+def _model_evidence_payload(run):
+    """Describe model/TreeSHAP provenance without claiming it drove rules.
+
+    The merchant queue is currently governed by the deterministic priority
+    policy.  A temporal model can only be displayed as additional research
+    evidence when the candidate loader validates it; its per-SKU TreeSHAP is
+    served from immutable cohorts, never recomputed from mutable dashboard
+    data.
+    """
+    payload = {
+        'decision_engine': 'RULE_PRIORITY',
+        'candidate': {
+            'available': False,
+            'code': 'NO_VALIDATED_CANDIDATE',
+            'model_version': None,
+            'serving_state': None,
+        },
+        'tree_shap': {
+            'status': 'NOT_RECORDED',
+            'scope': 'PER_SKU_IMMUTABLE_COHORT',
+        },
+        # The packaged XGBoost/TreeSHAP stack remains useful for the
+        # separately scoped XAI/research endpoint.  It is reported distinctly
+        # so a ready offline model is never mistaken for the current CSV
+        # queue's decision engine.
+        'legacy_xai_model': {
+            'available': False,
+            'status': 'NOT_CHECKED',
+            'model_version': None,
+            'tree_shap_status': 'NOT_CHECKED',
+            'scope': 'SEPARATE_XAI_RESEARCH',
+        },
+    }
+    try:
+        from supplyforge.services.model_loader import ModelLoaderService
+
+        legacy = ModelLoaderService.runtime_status()
+        payload['legacy_xai_model'] = {
+            'available': legacy.get('state') == 'READY',
+            'status': legacy.get('state', 'UNAVAILABLE'),
+            'model_version': legacy.get('model_version'),
+            'tree_shap_status': legacy.get('explainability', 'UNAVAILABLE'),
+            'scope': 'SEPARATE_XAI_RESEARCH',
+        }
+    except Exception:
+        logger.exception('Could not load primary XAI model status.')
+        payload['legacy_xai_model']['status'] = 'UNAVAILABLE'
+        payload['legacy_xai_model']['tree_shap_status'] = 'UNAVAILABLE'
+    if not run or run.source_type != SlowMovingAssessmentRun.SOURCE_CSV:
+        return payload
+    try:
+        from supplyforge.services.temporal_candidate_model import TemporalCandidateModelService
+
+        candidate = TemporalCandidateModelService().status()
+        payload['candidate'] = {
+            'available': bool(candidate.available),
+            'code': candidate.code,
+            'model_name': candidate.model_name if candidate.available else None,
+            'model_version': candidate.model_version if candidate.available else None,
+            'serving_state': candidate.serving_state if candidate.available else None,
+            'calibrated': bool(candidate.calibrated) if candidate.available else False,
+            'uncertainty_ready': bool(candidate.uncertainty_ready) if candidate.available else False,
+        }
+        payload['tree_shap']['status'] = (
+            'AVAILABLE_FOR_SAVED_CANDIDATE_PREDICTIONS'
+            if candidate.available and candidate.serving_state in {'SHADOW', 'CANARY', 'ACTIVE'}
+            else 'NOT_RECORDED'
+        )
+    except Exception:
+        # Status is optional diagnostic metadata. A loader failure must not
+        # make a valid rule-based risk queue unavailable.
+        logger.exception('Could not load temporal candidate status for run=%s', run.id)
+        payload['candidate']['code'] = 'CANDIDATE_STATUS_UNAVAILABLE'
+    return payload
+
+
 def _risk_queryset_for_request(request):
     """Return only the risk records visible to an authenticated workspace."""
     queryset = SlowMovingRiskAssessment.objects.all()
@@ -47,6 +123,7 @@ def _source_payload(run):
                 source_type='CSV',
                 engine_version=None,
             ),
+            'model_evidence': _model_evidence_payload(None),
         }
     payload = {
         'type': run.source_type,
@@ -63,6 +140,7 @@ def _source_payload(run):
             analysis_as_of=run.analysis_as_of.isoformat(),
             source_scope_fingerprint=run.source_scope_fingerprint or None,
         ),
+        'model_evidence': _model_evidence_payload(run),
     }
     try:
         from supplyforge.services.slow_moving_quality_monitoring import SlowMovingQualityMonitoringService
@@ -84,6 +162,38 @@ def _source_payload(run):
         logger.exception('Could not attach slow-moving quality state for run=%s', run.id)
         payload['quality'] = {'state': 'QUALITY_UNAVAILABLE'}
     return payload
+
+
+def _assessment_readiness_payload(run):
+    """Return the immutable readiness summary captured with one run.
+
+    The dashboard must distinguish a SKU that is genuinely low risk from a
+    SKU that could not be scored because its demand or inventory evidence is
+    incomplete.  Reason counts are calculated in the worker and stored in the
+    run summary, keeping this request bounded even for very large catalogues.
+    """
+    if not run:
+        return {
+            'status': 'NO_COMPLETED_RUN',
+            'total_considered': 0,
+            'eligible_count': 0,
+            'data_blocked_count': 0,
+            'eligibility_status_counts': {},
+            'reason_counts': {},
+        }
+    summary = run.summary if isinstance(run.summary, dict) else {}
+    status_counts = summary.get('eligibility_status_counts') or {}
+    total = int(summary.get('total_skus_considered') or 0)
+    eligible = int(summary.get('eligible_skus') or status_counts.get('ELIGIBLE') or 0)
+    blocked = max(0, total - eligible)
+    return {
+        'status': 'READY' if blocked == 0 else ('DATA_BLOCKED' if eligible == 0 else 'PARTIAL'),
+        'total_considered': total,
+        'eligible_count': eligible,
+        'data_blocked_count': blocked,
+        'eligibility_status_counts': status_counts,
+        'reason_counts': summary.get('eligibility_reason_counts') or {},
+    }
 
 
 def _operational_csv_queryset(request, session_id=None):
@@ -443,12 +553,14 @@ def list_risk_assessments(request):
         'supporting_signals', 'evidence', 'model_version',
         'assessment_timestamp', 'priority_score', 'sellable_stock_quantity',
         'capital_exposure_vnd', 'days_since_last_sale', 'eligibility_status',
+        'assessment_status',
     )[0:limit + 1] if cursor_mode else queryset.only(
         'id', 'sku', 'canonical_sku_id', 'product_name', 'category',
         'risk_class', 'risk_score', 'risk_probability', 'primary_signals',
         'supporting_signals', 'evidence', 'model_version',
         'assessment_timestamp', 'priority_score', 'sellable_stock_quantity',
         'capital_exposure_vnd', 'days_since_last_sale', 'eligibility_status',
+        'assessment_status',
     )[offset:offset+limit])
     has_next = cursor_mode and len(records) > limit
     if has_next:
@@ -488,6 +600,8 @@ def list_risk_assessments(request):
                     'CALIBRATED_PROBABILITY' if record.risk_probability is not None else 'RULE_PRIORITY_NOT_PROBABILITY',
                 ),
             },
+            'assessment_status': record.assessment_status,
+            'eligibility_status': record.eligibility_status,
             'primary_signals': record.primary_signals,
             'supporting_signals': record.supporting_signals,
             'evidence': evidence,
@@ -504,6 +618,7 @@ def list_risk_assessments(request):
         'offset': offset,
         'assessments': data,
         'source': _source_payload(source_run),
+        'readiness': _assessment_readiness_payload(source_run),
         'pagination': {
             'mode': 'cursor' if cursor_mode else 'offset',
             'has_next': bool(has_next),
@@ -999,6 +1114,7 @@ def get_global_risk_summary(request):
         'medium_risk': counts_map.get('MEDIUM_RISK', 0),
         'low_risk': counts_map.get('LOW_RISK', 0),
         'source': _source_payload(source_run),
+        'readiness': _assessment_readiness_payload(source_run),
     })
 
 
@@ -1187,6 +1303,32 @@ def get_temporal_research_evidence(request, id):
             'message': 'Mô hình nghiên cứu chưa có kết quả hợp lệ cho SKU này.',
             'research_only': True,
         })
+    saved_explanation = diagnostic.get('explanation') if isinstance(diagnostic.get('explanation'), dict) else {}
+    valid_tree_shap = (
+        saved_explanation.get('engine') == 'TREESHAP'
+        and saved_explanation.get('status') == 'RECORDED'
+        and bool((saved_explanation.get('additivity') or {}).get('passed'))
+    )
+    explanation = {
+        'engine': 'TREESHAP' if valid_tree_shap else 'EXPLANATION_UNAVAILABLE',
+        'status': 'RECORDED' if valid_tree_shap else 'UNAVAILABLE',
+        'message': (
+            'TreeSHAP được lưu cùng prediction của model cho đúng lần đánh giá này.'
+            if valid_tree_shap else
+            'Chưa có TreeSHAP đã kiểm tra tính cộng dồn cho prediction đã lưu; hệ thống không thay bằng diễn giải xấp xỉ.'
+        ),
+    }
+    if valid_tree_shap:
+        explanation.update({
+            'feature_count': saved_explanation.get('feature_count'),
+            'feature_contract_checksum': saved_explanation.get('feature_contract_checksum'),
+            'additivity': saved_explanation.get('additivity'),
+            'contributions': saved_explanation.get('contributions') or [],
+        })
+    elif saved_explanation.get('reason'):
+        # Reason codes describe a bounded validation state, not an internal
+        # exception or filesystem detail.
+        explanation['reason'] = saved_explanation['reason']
     return Response({
         'status': 'RECORDED',
         'research_only': True,
@@ -1203,6 +1345,7 @@ def get_temporal_research_evidence(request, id):
             'risk_class': diagnostic.get('predicted_risk_class'),
             'uncertainty': diagnostic.get('uncertainty'),
         },
+        'explanation': explanation,
         'cohort': {
             'decision_cutoff': cohort.decision_cutoff.isoformat(),
             'outcome_observation_ends_at': cohort.outcome_60_ends_at.isoformat(),

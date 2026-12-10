@@ -28,9 +28,19 @@
         <span>Cần xác nhận các thông tin bắt buộc</span>
       </div>
       <p class="text-xs text-rose-800 font-medium leading-relaxed">
-        Để hệ thống tính toán được tồn kho và rủi ro, vui lòng chọn cột tương ứng cho:
-        <strong class="text-rose-900 font-bold">{{ getMissingRequiredFields().join(', ') }}</strong>.
+        <ng-container *ngIf="hasMappingCollision(); else missingRequiredFields">
+          “Số lượng bán” và “Tồn kho hiện có” đang dùng cùng một cột. Hãy chọn hai cột khác nhau hoặc bỏ chọn tồn kho hiện có.
+        </ng-container>
+        <ng-template #missingRequiredFields>
+          Vui lòng chọn cột tương ứng cho:
+          <strong class="text-rose-900 font-bold">{{ getMissingRequiredFields().join(', ') }}</strong>.
+        </ng-template>
       </p>
+    </div>
+
+    <div *ngIf="!isBlocked() && getAssessmentReadinessGaps().length" role="status" class="bg-amber-50 border border-amber-200 rounded-3xl p-5 space-y-2 text-amber-950">
+      <p class="text-sm font-bold">Tệp vẫn nhập được, nhưng chưa đủ bằng chứng để chấm rủi ro</p>
+      <p class="text-xs leading-relaxed">Thiếu: <strong>{{ getAssessmentReadinessGaps().join(', ') }}</strong>. Sau khi import, các SKU sẽ hiện “chưa thể đánh giá”, không bị gán là rủi ro thấp. Bổ sung các cột này nếu muốn có hàng đợi rủi ro vận hành đầy đủ.</p>
     </div>
 
     <div *ngIf="processingError" role="alert" class="bg-rose-50 border border-rose-200 rounded-3xl p-5 space-y-2 text-rose-900">
@@ -98,7 +108,7 @@
             Đã chọn đủ các trường thông tin bắt buộc
           </span>
           <span *ngIf="isBlocked()" class="text-rose-600 font-bold">
-            Cần chọn đủ: Mã SKU, Ngày giao dịch, Số lượng
+            {{ hasMappingCollision() ? 'Không thể dùng chung một cột cho số lượng bán và tồn kho' : 'Cần chọn đủ: Mã SKU, Ngày giao dịch, Số lượng bán' }}
           </span>
         </div>
 
