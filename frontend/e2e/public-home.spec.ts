@@ -67,9 +67,9 @@ test.describe('Public Home: CSV-first journey', () => {
     await expect(page.getByRole('button', { name: /Nhập file CSV đơn hàng/ }).first()).toBeVisible();
   });
 
-  test('a 1800px-wide tall desktop keeps the public composition comfortably scaled', async ({ page }) => {
+  test('a 1847px-wide tall desktop keeps the public composition comfortably scaled', async ({ page }) => {
     await isolatePublicPage(page);
-    await page.setViewportSize({ width: 1800, height: 2800 });
+    await page.setViewportSize({ width: 1847, height: 2828 });
     await page.goto('/#/');
 
     const metrics = await page.locator('.home-hero').evaluate((hero) => ({
@@ -80,8 +80,8 @@ test.describe('Public Home: CSV-first journey', () => {
       rootFontSize: Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
     }));
 
-    expect(metrics.heroWidth).toBeGreaterThanOrEqual(1600);
-    expect(metrics.heroHeight).toBeGreaterThan(800);
+    expect(metrics.heroWidth).toBeGreaterThanOrEqual(1640);
+    expect(metrics.heroHeight).toBeGreaterThanOrEqual(850);
     expect(metrics.rootFontSize).toBeGreaterThanOrEqual(18);
     expect(metrics.documentWidth).toBe(metrics.viewportWidth);
     await expect(page.getByRole('button', { name: /Nhập file CSV đơn hàng/ }).first()).toBeVisible();
