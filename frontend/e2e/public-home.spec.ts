@@ -67,6 +67,26 @@ test.describe('Public Home: CSV-first journey', () => {
     await expect(page.getByRole('button', { name: /Nhập file CSV đơn hàng/ }).first()).toBeVisible();
   });
 
+  test('a 1800px-wide tall desktop keeps the public composition comfortably scaled', async ({ page }) => {
+    await isolatePublicPage(page);
+    await page.setViewportSize({ width: 1800, height: 2800 });
+    await page.goto('/#/');
+
+    const metrics = await page.locator('.home-hero').evaluate((hero) => ({
+      heroWidth: Math.round(hero.getBoundingClientRect().width),
+      heroHeight: Math.round(hero.getBoundingClientRect().height),
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+      rootFontSize: Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+    }));
+
+    expect(metrics.heroWidth).toBeGreaterThanOrEqual(1600);
+    expect(metrics.heroHeight).toBeGreaterThan(800);
+    expect(metrics.rootFontSize).toBeGreaterThanOrEqual(18);
+    expect(metrics.documentWidth).toBe(metrics.viewportWidth);
+    await expect(page.getByRole('button', { name: /Nhập file CSV đơn hàng/ }).first()).toBeVisible();
+  });
+
   test('reduced-motion preference keeps the full Home useful without starting the animated scene', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await isolatePublicPage(page);

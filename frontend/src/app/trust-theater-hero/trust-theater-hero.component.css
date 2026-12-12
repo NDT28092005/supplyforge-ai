@@ -113,6 +113,19 @@ app-public-scene { display: block; height: 100%; inset: 0; position: absolute; w
   .closing-cta { align-items: flex-start; border-radius: 1rem; }
 }
 
+/* Keep the Home intentional on large, tall desktop displays instead of
+   leaving a narrow 1240px composition in an oversized browser window. */
+@media (min-width: 1600px) and (min-height: 1200px) {
+  .public-page {
+    inline-size: min(calc(100% - 3rem), 100rem);
+    max-width: none;
+    padding: 1.8rem 2rem 0;
+  }
+  .home-hero { min-height: 47.5rem; }
+  .hero-field { min-height: 47.5rem; }
+  .hero-copy { padding: clamp(2.75rem, 5vw, 6rem); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .button { transition: none; }
 }

@@ -104,6 +104,14 @@
   --reading-max: 42rem;
 }
 
+/* A tall, high-resolution desktop exposes too much empty surface when the
+   interface keeps the 1280–1440px desktop density. Increase the type rhythm
+   only for that class of viewport; laptop and mobile measurements stay put. */
+@media (min-width: 1600px) and (min-height: 1200px) {
+  html { font-size: 112.5%; }
+  :root { --workspace-max: 100rem; }
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

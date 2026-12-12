@@ -507,3 +507,16 @@
   color: #48646a;
   font-size: .72rem;
 }
+
+@media (min-width: 1600px) and (min-height: 1200px) {
+  .sf-header__inner,
+  .sf-header:not(.sf-header--app) .sf-header__inner {
+    max-width: min(calc(100% - 3rem), 100rem);
+    min-height: 5.35rem;
+    padding-inline: 2rem;
+  }
+
+  .sf-brand__mark { height: 2.8rem; width: 2.8rem; }
+  .sf-header:not(.sf-header--app) .sf-header__nav a { padding: .72rem .9rem; }
+  .sf-header:not(.sf-header--app) .login-button { padding: .84rem 1rem; }
+}

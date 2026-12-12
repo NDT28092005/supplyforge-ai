@@ -384,3 +384,7 @@
 }
 
 .about-page .section-heading h2 { margin-inline: auto; max-width: 21ch; }
+
+@media (min-width: 1600px) and (min-height: 1200px) {
+  .about-page { max-width: 100rem; }
+}

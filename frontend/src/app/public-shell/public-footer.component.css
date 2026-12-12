@@ -34,3 +34,7 @@
 @media (max-width: 720px) {
   .public-footer { align-items: start; grid-template-columns: 1fr; margin-top: 2.25rem; }
 }
+
+@media (min-width: 1600px) and (min-height: 1200px) {
+  .public-footer { max-width: min(calc(100% - 3rem), 100rem); }
+}
