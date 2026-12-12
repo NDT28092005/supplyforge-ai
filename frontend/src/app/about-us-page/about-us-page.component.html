@@ -1,31 +1,28 @@
 <main sfPageMotion class="public-page about-page">
-  <div *ngIf="loading" class="public-loading"><span></span>Đang tải thông tin giải pháp</div>
-
-  <ng-container *ngIf="!loading && data">
+  <ng-container *ngIf="data">
     <section data-motion="header" class="internal-hero" aria-labelledby="about-heading">
       <div class="internal-hero__copy">
-        <p class="eyebrow"><span class="eyebrow-dot"></span> Giải pháp SupplyForge</p>
-        <h1 id="about-heading">Dữ liệu tồn kho cần được chuyển thành thứ tự ưu tiên rõ ràng.</h1>
+        <p class="eyebrow">Giải pháp SupplyForge</p>
+        <h1 id="about-heading">Biến dữ liệu tồn kho thành thứ tự ưu tiên rõ ràng.</h1>
         <p>{{ data.description }}</p>
         <div class="hero-actions">
-          <button type="button" class="button button-primary" (click)="onAction('csv-upload')">Bắt đầu với tệp CSV <span aria-hidden="true">↗</span></button>
+          <button type="button" class="button button-primary" (click)="onAction('csv-upload')">Bắt đầu với tệp CSV</button>
           <button type="button" class="button button-quiet" (click)="onAction('services')">Khám phá nền tảng</button>
         </div>
       </div>
       <aside class="about-signal-card" aria-label="Nguyên tắc SupplyForge">
-        <span class="card-label">CAM KẾT VẬN HÀNH</span>
+        <span class="card-label">Cam kết vận hành</span>
         <strong>Không chỉ đưa ra điểm số, mà cung cấp cơ sở để đội ngũ ra quyết định.</strong>
         <p>Mỗi tín hiệu được trình bày cùng mốc dữ liệu, cửa sổ quan sát và các yếu tố liên quan để có thể rà soát.</p>
         <div class="mini-window">
-          <span>DATA WINDOW</span>
-          <b>7D</b><b>30D</b><b>90D</b>
+          <span>Cửa sổ quan sát</span>
+          <b>7 ngày</b><b>30 ngày</b><b>90 ngày</b>
         </div>
       </aside>
     </section>
 
     <section data-motion="priority" class="about-section" aria-labelledby="context-heading">
       <div class="section-heading">
-        <span class="section-index">01</span>
         <div><p class="section-caption">Bối cảnh vận hành</p><h2 id="context-heading">Ba điểm cần được làm rõ để quản trị tồn kho hiệu quả hơn.</h2></div>
       </div>
       <div class="context-grid">
@@ -37,7 +34,6 @@
 
     <section data-motion="panel" class="about-section principle-section" aria-labelledby="principles-heading">
       <div class="section-heading">
-        <span class="section-index">02</span>
         <div><p class="section-caption">Nguyên tắc vận hành</p><h2 id="principles-heading">Hệ thống hỗ trợ phân tích; quyền quyết định thuộc về đội ngũ vận hành.</h2></div>
       </div>
       <div class="principle-rail">
@@ -65,7 +61,7 @@
 
     <section data-motion="panel" class="closing-cta">
       <div><p class="section-caption">Phù hợp với quy trình hiện hữu</p><h2>Bắt đầu từ tệp dữ liệu đang được sử dụng.</h2></div>
-      <button type="button" class="button button-light" (click)="onAction('csv-upload')">Nạp tệp CSV <span aria-hidden="true">↗</span></button>
+      <button type="button" class="button button-light" (click)="onAction('csv-upload')">Nạp tệp CSV</button>
     </section>
   </ng-container>
 </main>

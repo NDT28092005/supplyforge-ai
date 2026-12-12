@@ -291,3 +291,27 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Field-guide pages use the same Vietnamese font for text, labels and numbers. */
+.blog-page,
+.blog-page :is(button, a, h1, h2, h3, p, small, strong, span, b, li) {
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif !important;
+}
+
+.blog-page .eyebrow,
+.blog-page .section-caption,
+.blog-page .article-card__top span,
+.blog-page .article-number,
+.blog-page .article-detail__meta span,
+.blog-page .card-label {
+  letter-spacing: .01em;
+  text-transform: none;
+}
+
+.blog-page .blog-hero { gap: clamp(1.5rem, 4vw, 3.25rem); }
+.blog-page .blog-hero h1 { font-size: clamp(2.35rem, 4.1vw, 4.1rem); line-height: 1.06; }
+.blog-page .blog-hero > p { font-size: .92rem; line-height: 1.6; }
+.blog-page .article-card__body > p:last-child,
+.blog-page .article-card.featured .article-card__body > p:last-child { line-height: 1.6; }
+.blog-page .article-detail h1 { line-height: 1.08; }
+.blog-page .article-content p { line-height: 1.75; }

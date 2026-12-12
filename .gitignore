@@ -67,3 +67,4 @@ uploads/
 ops/docs/*
 !ops/docs/operations/
 !ops/docs/operations/monitoring-and-load-test.md
+/reports_NCKH/

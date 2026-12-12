@@ -1,28 +1,25 @@
 <main sfPageMotion class="public-page services-page">
-  <div *ngIf="loading" class="public-loading"><span></span>Đang tải thông tin nền tảng</div>
-
-  <ng-container *ngIf="!loading">
+  <ng-container>
     <section data-motion="header" class="internal-hero services-hero" aria-labelledby="services-heading">
       <div class="internal-hero__copy">
-        <p class="eyebrow"><span class="eyebrow-dot"></span> Nền tảng SupplyForge</p>
-        <h1 id="services-heading">Dữ liệu được cập nhật liên tục, bối cảnh phân tích luôn được bảo toàn.</h1>
-        <p>SupplyForge lưu mỗi phiên nạp như một mốc dữ liệu để đội ngũ xác định phạm vi phân tích, nhận diện thay đổi theo thời gian và ưu tiên công việc cần rà soát.</p>
+        <p class="eyebrow">Nền tảng SupplyForge</p>
+        <h1 id="services-heading">Dữ liệu rõ ràng, bối cảnh phân tích được bảo toàn.</h1>
+        <p>Mỗi phiên nạp là một mốc để đội ngũ theo dõi thay đổi và ưu tiên việc cần rà soát.</p>
         <div class="hero-actions">
-          <button type="button" class="button button-primary" (click)="onAction('csv-upload')">Bắt đầu với tệp CSV <span aria-hidden="true">↗</span></button>
+          <button type="button" class="button button-primary" (click)="onAction('csv-upload')">Bắt đầu với tệp CSV</button>
           <button type="button" class="button button-quiet" (click)="onAction('hero')">Về trang chủ</button>
         </div>
       </div>
       <div class="service-stack" aria-label="Ba lớp xử lý">
         <div class="stack-line"></div>
-        <article><span>01</span><div><strong>Xác thực dữ liệu</strong><small>Kiểm tra trường dữ liệu, mốc thời gian và bản ghi trùng.</small></div><b>INPUT</b></article>
-        <article><span>02</span><div><strong>Đánh giá tín hiệu</strong><small>Đặt tốc độ bán cạnh tồn kho và giá trị vốn.</small></div><b>SIGNAL</b></article>
-        <article><span>03</span><div><strong>Ưu tiên xử lý</strong><small>Chuyển tín hiệu rủi ro thành danh sách cần rà soát.</small></div><b>ACTION</b></article>
+        <article><span>01</span><div><strong>Xác thực dữ liệu</strong><small>Kiểm tra trường, thời điểm và bản ghi trùng.</small></div><b>Dữ liệu</b></article>
+        <article><span>02</span><div><strong>Đánh giá tín hiệu</strong><small>Đọc tốc độ bán cùng tồn kho và giá trị vốn.</small></div><b>Tín hiệu</b></article>
+        <article><span>03</span><div><strong>Ưu tiên xử lý</strong><small>Tạo danh sách để đội ngũ rà soát.</small></div><b>Hành động</b></article>
       </div>
     </section>
 
     <section data-motion="priority" class="service-index" aria-labelledby="feature-heading">
       <div class="section-heading">
-        <span class="section-index">01</span>
         <div><p class="section-caption">Các năng lực cốt lõi</p><h2 id="feature-heading">Tích hợp vào quy trình hiện hữu mà không tạo thêm gánh nặng vận hành.</h2></div>
       </div>
       <div class="feature-list">
@@ -49,7 +46,7 @@
 
     <section data-motion="panel" class="closing-cta">
       <div><p class="section-caption">Bắt đầu từ quy trình hiện tại</p><h2>Nạp tệp CSV đang được sử dụng.</h2></div>
-      <button type="button" class="button button-light" (click)="onAction('csv-upload')">Nạp tệp CSV <span aria-hidden="true">↗</span></button>
+      <button type="button" class="button button-light" (click)="onAction('csv-upload')">Nạp tệp CSV</button>
     </section>
   </ng-container>
 </main>
