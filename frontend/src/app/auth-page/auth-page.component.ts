@@ -247,6 +247,7 @@ export class AuthPageComponent implements OnInit {
   }
 
   onDemoLogin(): void {
+    this.authService.rememberPostLoginRedirect(this.returnUrl);
     this.apiService.loginUser('demo@supplyforge.ai', 'demo123').subscribe({
       next: (res: any) => {
         const token = res.access_token || res.token;
@@ -254,16 +255,17 @@ export class AuthPageComponent implements OnInit {
           this.authService.setSession(token, res.refresh_token);
         }
         this.demoLogin.emit();
-        this.router.navigate(['/app/dashboard']);
+        this.router.navigateByUrl(this.returnUrl);
       },
       error: () => {
         this.demoLogin.emit();
-        this.router.navigate(['/app/dashboard']);
+        this.router.navigateByUrl(this.returnUrl);
       }
     });
   }
 
   onGoogleLogin(): void {
+    this.authService.rememberPostLoginRedirect(this.returnUrl);
     const googleWin = window as any;
     if (typeof googleWin !== 'undefined' && googleWin.google?.accounts?.id) {
       googleWin.google.accounts.id.initialize({
@@ -316,7 +318,7 @@ export class AuthPageComponent implements OnInit {
         };
         this.authService.setCurrentUser(userObj);
         this.loginSuccess.emit(userObj);
-        this.router.navigate(['/app/dashboard']);
+        this.router.navigateByUrl(this.returnUrl);
       },
       error: (err: any) => {
         this.loading = false;

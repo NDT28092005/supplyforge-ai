@@ -15,6 +15,7 @@ export interface UserProfile {
 export class AuthService {
   private tokenKey = 'sf_auth_token';
   private refreshTokenKey = 'sf_refresh_token';
+  private postLoginRedirectKey = 'sf_post_login_redirect';
   private currentUserSubject = new BehaviorSubject<UserProfile | null>(null);
   public currentUser$ = this.currentUserSubject.asObservable();
 
@@ -70,6 +71,17 @@ export class AuthService {
 
     localStorage.setItem(this.refreshTokenKey, refreshToken);
     sessionStorage.setItem(this.refreshTokenKey, refreshToken);
+  }
+
+  rememberPostLoginRedirect(url: string): void {
+    if (!this.isSafeApplicationRoute(url)) return;
+    sessionStorage.setItem(this.postLoginRedirectKey, url);
+  }
+
+  consumePostLoginRedirect(): string | null {
+    const url = sessionStorage.getItem(this.postLoginRedirectKey);
+    sessionStorage.removeItem(this.postLoginRedirectKey);
+    return url && this.isSafeApplicationRoute(url) ? url : null;
   }
 
   clearToken(): void {
@@ -187,5 +199,9 @@ export class AuthService {
     } else {
       this.currentUserSubject.next(null);
     }
+  }
+
+  private isSafeApplicationRoute(url: string): boolean {
+    return /^\/app\/(?:import|dashboard|risk|capital|decisions|queue)(?:[/?#].*)?$/.test(url);
   }
 }

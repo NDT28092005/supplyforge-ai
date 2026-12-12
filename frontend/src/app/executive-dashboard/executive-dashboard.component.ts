@@ -19,8 +19,6 @@ import { ApiService } from '../api.service';
 import { DashboardStateService } from '../core/state/dashboard-state.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
 
-declare var echarts: any;
-
 export interface TopPrioritySku {
   sku: string;
   capitalExposure: string; // e.g. "93.8M"
@@ -71,6 +69,8 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
   private donutChartInstance: any = null;
   private priorityChartInstance: any = null;
   private riskCapitalChartInstance: any = null;
+  private eChartsModule?: typeof import('echarts');
+  private eChartsLoad?: Promise<typeof import('echarts')>;
 
   isRefreshing: boolean = false;
   viewState: 'loading' | 'ready' | 'empty' | 'error' = 'loading';
@@ -539,9 +539,10 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     ];
   }
 
-  initDonutChart(): void {
+  async initDonutChart(): Promise<void> {
     if (!this.donutChartRef || !this.donutChartRef.nativeElement) return;
-    if (typeof echarts === 'undefined') return;
+    const echarts = await this.loadEcharts();
+    if (!this.donutChartRef || !this.donutChartRef.nativeElement) return;
 
     if (this.donutChartInstance) {
       this.donutChartInstance.dispose();
@@ -610,8 +611,10 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     this.donutChartInstance.setOption(option);
   }
 
-  initPriorityChart(): void {
-    if (!this.priorityChartRef || !this.priorityChartRef.nativeElement || typeof echarts === 'undefined') return;
+  async initPriorityChart(): Promise<void> {
+    if (!this.priorityChartRef || !this.priorityChartRef.nativeElement) return;
+    const echarts = await this.loadEcharts();
+    if (!this.priorityChartRef || !this.priorityChartRef.nativeElement) return;
 
     if (this.priorityChartInstance) {
       this.priorityChartInstance.dispose();
@@ -673,8 +676,10 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     });
   }
 
-  initRiskCapitalChart(): void {
-    if (!this.riskCapitalChartRef || !this.riskCapitalChartRef.nativeElement || typeof echarts === 'undefined') return;
+  async initRiskCapitalChart(): Promise<void> {
+    if (!this.riskCapitalChartRef || !this.riskCapitalChartRef.nativeElement) return;
+    const echarts = await this.loadEcharts();
+    if (!this.riskCapitalChartRef || !this.riskCapitalChartRef.nativeElement) return;
 
     if (this.riskCapitalChartInstance) {
       this.riskCapitalChartInstance.dispose();
@@ -743,6 +748,17 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
       this.riskCapitalChartInstance.dispose();
       this.riskCapitalChartInstance = null;
     }
+  }
+
+  private loadEcharts(): Promise<typeof import('echarts')> {
+    if (this.eChartsModule) return Promise.resolve(this.eChartsModule);
+    if (!this.eChartsLoad) {
+      this.eChartsLoad = import('echarts').then((module) => {
+        this.eChartsModule = module;
+        return module;
+      });
+    }
+    return this.eChartsLoad;
   }
 
   refreshData(): void {

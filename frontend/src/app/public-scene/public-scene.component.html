@@ -1,0 +1,28 @@
+<div #host class="public-scene" [class.public-scene--ready]="sceneReady" aria-hidden="true">
+  <svg class="public-scene__fallback" viewBox="0 0 680 540" fill="none" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="field-fade" x1="75" y1="58" x2="596" y2="458" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#54C4BF" stop-opacity=".34" />
+        <stop offset="1" stop-color="#2877D8" stop-opacity=".04" />
+      </linearGradient>
+      <radialGradient id="field-core" cx="0" cy="0" r="1" gradientTransform="translate(384 242) rotate(126) scale(252 234)" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#60D3CA" stop-opacity=".28" />
+        <stop offset="1" stop-color="#1D4E77" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+    <rect width="680" height="540" fill="url(#field-core)" />
+    <g stroke="url(#field-fade)" stroke-width="1">
+      <path d="M-18 443C92 354 148 375 234 298C312 228 362 312 459 231C545 160 586 201 716 111" />
+      <path d="M-38 398C76 313 139 338 232 261C316 192 361 274 452 195C544 116 601 157 715 67" />
+      <path d="M-30 353C82 268 134 296 227 219C312 149 357 234 446 154C533 77 596 113 708 27" />
+      <path d="M-32 308C73 227 131 251 220 175C303 104 354 194 439 114C522 40 581 72 704-15" />
+      <path d="M-40 263C73 182 124 207 214 131C294 62 348 153 433 73C511 1 575 33 699-54" />
+      <path d="M-40 488C72 401 146 422 240 343C319 276 371 355 469 274C557 201 605 246 723 154" />
+    </g>
+    <g fill="#C7FFF6">
+      <circle cx="164" cy="352" r="4" /><circle cx="289" cy="258" r="4" /><circle cx="405" cy="280" r="4" /><circle cx="503" cy="194" r="4" />
+    </g>
+    <g fill="none" stroke="#80E2D7" stroke-opacity=".45"><circle cx="164" cy="352" r="13" /><circle cx="289" cy="258" r="13" /><circle cx="405" cy="280" r="13" /><circle cx="503" cy="194" r="13" /></g>
+  </svg>
+  <canvas #canvas class="public-scene__canvas" aria-hidden="true"></canvas>
+</div>

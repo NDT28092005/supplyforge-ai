@@ -1,13 +1,15 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { ApiService } from '../api.service';
+import { AuthService } from '../auth.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
+import { PublicFooterComponent } from '../public-shell/public-footer.component';
 
 @Component({
   selector: 'app-blog-page',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageMotionDirective],
+  imports: [CommonModule, RouterModule, PageMotionDirective, PublicFooterComponent],
   templateUrl: './blog-page.component.html',
   styleUrls: ['./blog-page.component.css']
 })
@@ -17,7 +19,11 @@ export class BlogPageComponent implements OnInit {
   loading = true;
   loadingArticle = false;
 
-  constructor(private apiService: ApiService) {}
+  constructor(
+    private apiService: ApiService,
+    private authService: AuthService,
+    private router: Router
+  ) {}
 
   ngOnInit(): void {
     this.posts = this.defaultPosts();
@@ -50,6 +56,14 @@ export class BlogPageComponent implements OnInit {
 
   backToList(): void {
     this.selectedArticle = null;
+  }
+
+  startCsvImport(): void {
+    if (this.authService.isLoggedIn()) {
+      void this.router.navigateByUrl('/app/import');
+      return;
+    }
+    void this.router.navigate(['/auth'], { queryParams: { returnUrl: '/app/import', mode: 'register' } });
   }
 
   private defaultPosts(): any[] {

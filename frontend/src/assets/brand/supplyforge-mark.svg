@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="SupplyForge AI">
+  <rect width="48" height="48" rx="14" fill="#E8F7F4"/>
+  <g transform="translate(24 24) rotate(45)">
+    <rect x="-15" y="-15" width="13" height="13" rx="2.5" fill="#146B65"/>
+    <rect x="2" y="-15" width="13" height="13" rx="2.5" fill="#5DB8AA"/>
+    <rect x="-15" y="2" width="13" height="13" rx="2.5" fill="#B9DFD6"/>
+    <rect x="2" y="2" width="13" height="13" rx="2.5" fill="#123B45"/>
+  </g>
+</svg>

@@ -28,10 +28,14 @@
             ],
             "scripts": [],
             "optimization": {
+              "styles": {
+                "inlineCritical": false
+              },
               "fonts": {
                 "inline": false
               }
-            }
+            },
+            "outputHashing": "all"
           }
         },
         "serve": {

@@ -46,6 +46,7 @@
 
   <section *ngIf="!selectedArticle" class="blog-cta">
     <div><p class="section-caption">Bắt đầu từ dữ liệu vận hành</p><h2>Đánh giá danh mục của bạn trên một tệp CSV thực tế.</h2></div>
-    <a routerLink="/auth" [queryParams]="{ mode: 'register' }">Tạo không gian làm việc</a>
+    <button type="button" (click)="startCsvImport()">Nhập file CSV đơn hàng</button>
   </section>
+  <app-public-footer></app-public-footer>
 </main>

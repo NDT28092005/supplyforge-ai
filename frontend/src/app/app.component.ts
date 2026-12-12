@@ -65,7 +65,7 @@ export class AppComponent implements OnInit {
       // The OAuth callback lands on /#/auth. Replace that temporary callback
       // URL immediately so tokens do not remain in browser history and the
       // user reaches the authenticated workspace instead of the login screen.
-      void this.router.navigateByUrl('/app/dashboard', { replaceUrl: true });
+      void this.router.navigateByUrl(this.authService.consumePostLoginRedirect() || '/app/dashboard', { replaceUrl: true });
     }
 
     const requiresPhoneMatch = window.location.href.match(/[?&]requires_phone=true/);
@@ -91,6 +91,9 @@ export class AppComponent implements OnInit {
     }
 
     this.authService.loadUserFromToken();
+    if (urlParams.has('auth_success') && this.authService.isLoggedIn()) {
+      void this.router.navigateByUrl(this.authService.consumePostLoginRedirect() || '/app/dashboard', { replaceUrl: true });
+    }
     // Dashboard cache is tenant-specific. Never trust a browser session cache
     // before the API confirms that it belongs to the authenticated workspace.
     this.dashboardState.reset();

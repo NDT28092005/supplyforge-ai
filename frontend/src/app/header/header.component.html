@@ -2,7 +2,7 @@
   <div class="sf-header__inner">
     <button type="button" class="sf-brand" (click)="onLogoClick()" aria-label="Về trang chủ SupplyForge">
       <span class="sf-brand__mark" aria-hidden="true">
-        <span class="sf-brand__glyph"><i></i><i></i><i></i><i></i></span>
+        <img src="assets/brand/supplyforge-mark.svg" alt="" width="41" height="41" />
       </span>
       <span class="sf-brand__copy">
         <strong>SupplyForge<span>AI</span></strong>
@@ -14,7 +14,6 @@
       <a routerLink="/" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }">Trang chủ</a>
       <a routerLink="/about" routerLinkActive="is-active">Giải pháp</a>
       <a routerLink="/services" routerLinkActive="is-active">Nền tảng</a>
-      <a routerLink="/blog" routerLinkActive="is-active">Thư viện chuyên môn</a>
     </nav>
 
     <div class="sf-header__actions">
@@ -88,7 +87,6 @@
       <a routerLink="/" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" (click)="closeMobileMenu()">Trang chủ</a>
       <a routerLink="/about" routerLinkActive="is-active" (click)="closeMobileMenu()">Giải pháp</a>
       <a routerLink="/services" routerLinkActive="is-active" (click)="closeMobileMenu()">Nền tảng</a>
-      <a routerLink="/blog" routerLinkActive="is-active" (click)="closeMobileMenu()">Thư viện chuyên môn</a>
       <button *ngIf="canOpenWorkspace" type="button" (click)="openWorkspace()">Trở lại bảng điều hành</button>
       <button *ngIf="!user" type="button" (click)="onLoginClick()">Đăng nhập <span aria-hidden="true">↗</span></button>
     </nav>

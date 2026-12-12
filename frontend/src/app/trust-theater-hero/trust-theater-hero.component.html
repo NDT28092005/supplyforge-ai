@@ -1,162 +1,94 @@
-<main sfPageMotion class="public-page public-home" #pageRoot>
-  <section data-motion="header" class="home-hero" aria-labelledby="main-heading">
-    <div class="hero-copy">
-      <p class="eyebrow">Nền tảng quyết định tồn kho</p>
-      <span class="hero-overline">Từ dữ liệu bán hàng đến việc cần làm</span>
-      <h1 id="main-heading">Biết SKU nào cần xem trước.</h1>
-      <p class="hero-summary">Nạp tệp CSV bán hàng để kiểm tra dữ liệu và lập danh sách SKU cần rà soát.</p>
+<main #pageRoot class="public-page public-home">
+  <section class="home-hero" aria-labelledby="main-heading">
+    <div data-home-motion="intro" class="hero-copy">
+      <p class="hero-kicker"><span></span> Từ CSV đến việc cần ưu tiên</p>
+      <h1 id="main-heading">Nhìn ra hàng cần xem trước, trước khi vốn bị kẹt.</h1>
+      <p class="hero-summary">Nạp file CSV đơn hàng. SupplyForge kiểm tra dữ liệu trước, rồi làm rõ SKU nào cần được đội ngũ xem xét.</p>
 
-      <div class="hero-actions">
-        <button type="button" class="button button-primary" (click)="scrollToJourney()">
-          Xem quy trình phân tích
+      <div data-home-motion="actions" class="hero-actions">
+        <button type="button" class="button button-primary" (click)="startCsvImport()">
+          Nhập file CSV đơn hàng <span aria-hidden="true">↗</span>
         </button>
+        <button type="button" class="button button-quiet" (click)="scrollToProcess()">Xem cách hệ thống hỗ trợ</button>
       </div>
 
-      <div class="hero-reassurance" aria-label="Cam kết của hệ thống">
-        <span>Bắt đầu từ tệp CSV hiện có</span>
-        <span>Đội ngũ của bạn phê duyệt quyết định</span>
-      </div>
+      <p class="hero-note">Bạn sẽ đăng nhập trước khi chọn hoặc tải tệp lên.</p>
     </div>
 
-    <div class="hero-visual" aria-label="Nạp tệp dữ liệu bán hàng">
-      <div class="visual-header">
-        <div>
-          <span class="visual-label">Bước 1</span>
-          <strong>Nạp tệp dữ liệu bán hàng</strong>
-        </div>
+    <div data-home-motion="scene" class="hero-field">
+      <div class="hero-field__topline">
+        <span>Minh hoạ bối cảnh kho</span>
+        <span>Không dùng dữ liệu thật</span>
       </div>
 
-      <div data-import-window class="intake-card">
-        <div class="intake-card__head">
-          <div>
-            <h2>Chọn tệp CSV</h2>
-          </div>
-          <span class="file-type">.CSV</span>
-        </div>
-        <p class="intake-copy">Kiểm tra cột, ngày bán và bản ghi trùng trước khi phân tích.</p>
+      <app-public-scene (stateChange)="onSceneStateChange($event)"></app-public-scene>
 
-        <label *ngIf="!localFile" class="file-gate">
-          <input type="file" accept=".csv" (change)="fileSelected($event)" />
-          <span>
-            <strong>Chọn tệp từ thiết bị</strong>
-            <small>Định dạng CSV, tối đa 500 MB</small>
-          </span>
-        </label>
+      <p class="hero-field__caption">Mô hình kho chỉ là bối cảnh. Điều quan trọng là luồng kiểm tra ở bên dưới.</p>
 
-        <div *ngIf="localFile" class="selected-file">
-          <div class="file-summary">
-            <span class="csv-stamp">CSV</span>
-            <div>
-              <strong>{{ localFile.name }}</strong>
-              <small>{{ getFileSizeKb(localFile) }} KB · sẵn sàng kiểm tra</small>
-            </div>
-          </div>
-          <div class="file-actions">
-            <button type="button" class="text-button" (click)="removeFile()">Thay tệp</button>
-            <button type="button" class="button button-primary button-small" [disabled]="isUploading" (click)="onUpload()">
-              {{ isUploading ? 'Đang kiểm tra...' : 'Bắt đầu kiểm tra' }}
-            </button>
-          </div>
-        </div>
+      <ol class="hero-field__story" aria-label="Từ tệp CSV đến danh sách SKU cần xem">
+        <li>
+          <b>1</b>
+          <span><strong>Tệp CSV</strong><small>SKU, ngày, số lượng</small></span>
+        </li>
+        <i aria-hidden="true">→</i>
+        <li>
+          <b>2</b>
+          <span><strong>Kiểm tra dữ liệu</strong><small>cột thiếu, bản ghi trùng, thời gian</small></span>
+        </li>
+        <i aria-hidden="true">→</i>
+        <li>
+          <b>3</b>
+          <span><strong>SKU cần xem</strong><small>đội ngũ là người quyết định</small></span>
+        </li>
+      </ol>
 
-      </div>
+      <button *ngIf="sceneState.canToggleMotion" type="button" class="motion-control" (click)="toggleSceneMotion()">
+        {{ sceneState.enabled ? 'Giảm chuyển động' : 'Bật hiệu ứng nhẹ' }}
+      </button>
     </div>
   </section>
 
-  <section class="signal-strip" aria-label="Giá trị chính">
-    <div><span class="signal-index">01</span><strong>Xác định ưu tiên cần xử lý</strong><small>Rà soát danh mục theo mức độ rủi ro.</small></div>
-    <div><span class="signal-index">02</span><strong>Đánh giá mức độ sử dụng vốn</strong><small>Liên kết tốc độ bán với giá trị tồn kho.</small></div>
-    <div><span class="signal-index">03</span><strong>Giải trình được khuyến nghị</strong><small>Đội ngũ vận hành là bên phê duyệt cuối cùng.</small></div>
+  <section data-home-motion="steps" id="how-it-works" class="process-section" aria-labelledby="process-heading">
+    <div class="section-intro">
+      <p>Ba việc hệ thống làm rõ</p>
+      <h2 id="process-heading">Không đưa ra kết luận vội khi dữ liệu chưa đủ bối cảnh.</h2>
+    </div>
+
+    <ol class="process-list">
+      <li>
+        <span>01</span>
+        <div><h3>Kiểm tra tệp trước</h3><p>Xác thực cột, ngày giao dịch và các bản ghi có thể gây sai lệch.</p></div>
+      </li>
+      <li>
+        <span>02</span>
+        <div><h3>Đọc tín hiệu theo thời gian</h3><p>Đặt tốc độ bán trong các cửa sổ quan sát thay vì nhìn một con số đơn lẻ.</p></div>
+      </li>
+      <li>
+        <span>03</span>
+        <div><h3>Đưa danh sách để xem xét</h3><p>Đội ngũ nhìn thấy SKU cần ưu tiên, cơ sở đánh giá và bước tiếp theo để phê duyệt.</p></div>
+      </li>
+    </ol>
   </section>
 
-  <section id="world-journey" #journeyRoot class="world-journey" aria-labelledby="journey-heading">
-    <div class="journey-intro">
-      <p class="eyebrow">Quy trình phân tích</p>
-      <h2 id="journey-heading">Một quy trình thống nhất từ dữ liệu đầu vào đến quyết định vận hành.</h2>
-      <p>Xác thực dữ liệu, đọc tín hiệu bán hàng và tạo danh sách ưu tiên để đội ngũ rà soát.</p>
+  <section class="decision-section" aria-labelledby="decision-heading">
+    <div>
+      <p class="section-label">Quyền quyết định vẫn thuộc về bạn</p>
+      <h2 id="decision-heading">Hệ thống giúp đội ngũ biết nên bắt đầu xem từ đâu.</h2>
     </div>
-
-    <div class="journey-grid">
-      <div class="journey-sticky">
-        <div class="scene-frame">
-          <div class="scene-topline">
-            <span>SUPPLYFORGE / QUY TRÌNH</span>
-            <span data-journey-stage>01 / 03</span>
-          </div>
-          <div class="scene-viewport">
-            <svg class="scene-route" viewBox="0 0 560 420" fill="none" role="img"
-              aria-label="Đường đi từ dữ liệu đến hành động">
-              <path class="route-base" d="M82 300 C170 214 184 125 280 156 S386 284 478 109"></path>
-              <path data-journey-route class="route-progress" d="M82 300 C170 214 184 125 280 156 S386 284 478 109"></path>
-              <path class="route-dash" d="M82 300 C170 214 184 125 280 156 S386 284 478 109"></path>
-              <circle data-journey-node class="world-node world-node--one" cx="82" cy="300" r="17"></circle>
-              <circle data-journey-node class="world-node world-node--two" cx="280" cy="156" r="17"></circle>
-              <circle data-journey-node class="world-node world-node--three" cx="478" cy="109" r="17"></circle>
-              <circle class="node-core" cx="82" cy="300" r="4"></circle>
-              <circle class="node-core" cx="280" cy="156" r="4"></circle>
-              <circle class="node-core" cx="478" cy="109" r="4"></circle>
-              <g class="route-label route-label--one"><rect x="28" y="329" width="108" height="31" rx="15.5"></rect><text x="82" y="349">DỮ LIỆU</text></g>
-              <g class="route-label route-label--two"><rect x="221" y="102" width="118" height="31" rx="15.5"></rect><text x="280" y="122">TÍN HIỆU</text></g>
-              <g class="route-label route-label--three"><rect x="422" y="55" width="112" height="31" rx="15.5"></rect><text x="478" y="75">HÀNH ĐỘNG</text></g>
-            </svg>
-          </div>
-          <div class="scene-footer">
-            <span class="scene-status"><i></i> Mốc dữ liệu được lưu cùng từng kết luận</span>
-            <span class="scene-date">WINDOW: 7 / 30 / 90 NGÀY</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="journey-copy">
-        <article *ngFor="let scene of journeyScenes; let index = index" data-journey-step class="journey-step">
-          <div class="journey-step__index">0{{ index + 1 }}</div>
-          <div>
-            <p class="step-eyebrow">{{ scene.eyebrow }}</p>
-            <h3>{{ scene.title }}</h3>
-            <p>{{ scene.body }}</p>
-            <div class="step-metric"><span>{{ scene.metricLabel }}</span><strong>{{ scene.metric }}</strong></div>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section class="trust-band" aria-labelledby="trust-heading">
-    <div class="trust-copy">
-      <p class="eyebrow"><span class="eyebrow-dot"></span> Được thiết kế cho quyết định thật</p>
-      <h2 id="trust-heading">Mọi tín hiệu rủi ro đều có thể truy vết về dữ liệu nguồn.</h2>
-      <p>Mỗi ưu tiên được trình bày cùng mốc dữ liệu, cửa sổ quan sát và các tín hiệu liên quan. Quyết định luôn thuộc về đội ngũ quản lý.</p>
-    </div>
-    <div class="trust-list">
-      <div><span>01</span><strong>Hiển thị thời điểm dữ liệu</strong><small>Biết phân tích đang đọc đến ngày nào.</small></div>
-      <div><span>02</span><strong>Nhìn theo nhiều cửa sổ</strong><small>7, 30 và 90 ngày để tránh kết luận vội.</small></div>
-      <div><span>03</span><strong>Lưu lịch sử phiên nạp</strong><small>Dữ liệu bổ sung bối cảnh thay vì thay thế dấu vết.</small></div>
+    <div class="decision-notes">
+      <p><strong>Có cơ sở để rà soát.</strong> Tín hiệu luôn đi cùng mốc dữ liệu và bối cảnh quan sát.</p>
+      <p><strong>Không thay thế người quản lý.</strong> Mọi phương án chỉ là điểm bắt đầu cho cuộc thảo luận vận hành.</p>
+      <p><strong>Không cần thay đổi quy trình ngay.</strong> Bạn bắt đầu từ file CSV đơn hàng đang có.</p>
     </div>
   </section>
 
   <section class="closing-cta" aria-labelledby="closing-heading">
     <div>
-      <span class="closing-kicker">Bạn đã có dữ liệu bán hàng?</span>
-      <h2 id="closing-heading">Bắt đầu từ dữ liệu vận hành hiện có.</h2>
+      <p>Đã có file CSV đơn hàng?</p>
+      <h2 id="closing-heading">Bắt đầu bằng một lần kiểm tra dữ liệu rõ ràng.</h2>
     </div>
-    <button type="button" class="button button-light" (click)="scrollToTopAndUpload()">Nạp tệp CSV <span aria-hidden="true">↗</span></button>
+    <button type="button" class="button button-light" (click)="startCsvImport()">Nhập file CSV đơn hàng <span aria-hidden="true">↗</span></button>
   </section>
 
-  <footer class="public-footer">
-    <span>SupplyForge AI</span>
-    <span>Phân tích tồn kho cho doanh nghiệp thương mại Việt Nam</span>
-    <button type="button" (click)="onContactSupport()">Tìm hiểu về nền tảng <span aria-hidden="true">↗</span></button>
-  </footer>
-
-  <div *ngIf="showDuplicateFileModal" class="duplicate-backdrop" role="dialog" aria-modal="true" aria-labelledby="duplicate-file-title">
-    <section class="duplicate-dialog">
-      <span class="dialog-label">Tệp đã tồn tại</span>
-      <h2 id="duplicate-file-title">Tệp này đã được nạp trong không gian làm việc.</h2>
-      <p>Để tránh tạo dữ liệu trùng, hệ thống không thực hiện lại phiên nạp. Bạn có thể quay lại bảng điều hành hoặc chọn một tệp khác.</p>
-      <div class="dialog-actions">
-        <button type="button" class="button button-primary" (click)="returnToDashboardFromDuplicate()">Quay lại bảng điều hành</button>
-        <button type="button" class="button button-quiet" (click)="chooseAnotherFile()">Chọn tệp khác</button>
-      </div>
-    </section>
-  </div>
+  <app-public-footer></app-public-footer>
 </main>

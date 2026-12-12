@@ -2,12 +2,14 @@ import { Component, OnInit, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { ApiService } from '../api.service';
+import { AuthService } from '../auth.service';
 import { PageMotionDirective } from '../core/motion/page-motion.directive';
+import { PublicFooterComponent } from '../public-shell/public-footer.component';
 
 @Component({
   selector: 'app-services-page',
   standalone: true,
-  imports: [CommonModule, PageMotionDirective],
+  imports: [CommonModule, PageMotionDirective, PublicFooterComponent],
   templateUrl: './services-page.component.html',
   styleUrls: ['./services-page.component.css']
 })
@@ -19,6 +21,7 @@ export class ServicesPageComponent implements OnInit {
 
   constructor(
     private apiService: ApiService,
+    private authService: AuthService,
     private router: Router
   ) {}
 
@@ -38,12 +41,18 @@ export class ServicesPageComponent implements OnInit {
 
   onAction(target: string): void {
     this.navigateAction.emit(target);
-    if (target === 'csv-upload' || target === 'hero') {
-      this.router.navigate(['/app/import']);
+    if (target === 'csv-upload') {
+      if (this.authService.isLoggedIn()) {
+        void this.router.navigateByUrl('/app/import');
+      } else {
+        void this.router.navigate(['/auth'], { queryParams: { returnUrl: '/app/import' } });
+      }
+    } else if (target === 'hero') {
+      void this.router.navigate(['/']);
     } else if (target === 'executive-dashboard') {
-      this.router.navigate(['/app/dashboard']);
+      void this.router.navigate(['/app/dashboard']);
     } else {
-      this.router.navigate(['/']);
+      void this.router.navigate(['/']);
     }
   }
 
