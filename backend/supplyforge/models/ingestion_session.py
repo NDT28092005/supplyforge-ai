@@ -46,6 +46,10 @@ class IngestionSession(models.Model):
     s3_object_etag = models.CharField(max_length=128, blank=True, default='')
     s3_checksum_sha256 = models.CharField(max_length=128, blank=True, default='')
     upload_completed_at = models.DateTimeField(null=True, blank=True)
+    # Compatibility metadata retained for databases created by an earlier
+    # ingestion-profile prototype. It is not part of the current flow, but a
+    # default keeps legacy schemas from rejecting new upload sessions.
+    sku_profile_storage_path = models.CharField(max_length=1024, blank=True, default='')
     idempotency_key = models.CharField(max_length=255, null=True, blank=True, db_index=True)
     file_hash = models.CharField(max_length=64, null=True, blank=True, db_index=True)
     error_code = models.CharField(max_length=64, null=True, blank=True)
