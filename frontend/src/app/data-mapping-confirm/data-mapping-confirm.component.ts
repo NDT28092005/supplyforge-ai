@@ -269,7 +269,7 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
               this.resetMissingSession();
               return;
             }
-            this.handleProcessingError(err?.error?.error || 'Không thể nhập dữ liệu. Dữ liệu hiện tại chưa bị thay thế.');
+            this.handleProcessingError(this.getProcessingErrorMessage(err));
           }
         });
       } else if (targetFile) {
@@ -287,7 +287,7 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
               this.resetMissingSession();
               return;
             }
-            this.handleProcessingError(err?.error?.error || 'Không thể nhập dữ liệu. Dữ liệu hiện tại chưa bị thay thế.');
+            this.handleProcessingError(this.getProcessingErrorMessage(err));
           }
         });
       } else {
@@ -301,6 +301,22 @@ export class DataMappingConfirmComponent implements OnInit, OnDestroy, OnChanges
     this.processingError = message;
     this.ingestionState.setProcessingBatch(false);
     this.ingestionState.setErrorMessage(message);
+  }
+
+  private getProcessingErrorMessage(err: any): string {
+    const apiMessage = err?.error?.error;
+    if (apiMessage) return apiMessage;
+
+    if (err?.status === 0) {
+      return 'Không kết nối được máy chủ nhập dữ liệu. Kiểm tra backend đang chạy tại http://localhost:8080 rồi thử lại.';
+    }
+    if (err?.status === 408 || err?.status === 504) {
+      return 'Máy chủ xử lý tệp quá lâu và đã hết thời gian chờ. Dữ liệu cũ vẫn được giữ nguyên; vui lòng thử lại.';
+    }
+    if (err?.status) {
+      return `Máy chủ không thể hoàn tất nhập dữ liệu (HTTP ${err.status}). Dữ liệu cũ vẫn được giữ nguyên.`;
+    }
+    return 'Không nhận được phản hồi từ máy chủ nhập dữ liệu. Dữ liệu cũ vẫn được giữ nguyên.';
   }
 
   private isSessionMissingError(err: any): boolean {

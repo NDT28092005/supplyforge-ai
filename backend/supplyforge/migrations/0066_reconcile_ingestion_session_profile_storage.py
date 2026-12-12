@@ -25,17 +25,23 @@ def ensure_legacy_profile_storage_column(apps, schema_editor):
     }
     table = schema_editor.quote_name(table_name)
     column = schema_editor.quote_name('sku_profile_storage_path')
-    if 'sku_profile_storage_path' in existing_columns:
-        # A previous prototype left this column NOT NULL without a database
-        # default. Keep all existing values, while making direct SQL inserts
-        # and Django ORM inserts equally safe.
-        schema_editor.execute(
-            f"ALTER TABLE {table} MODIFY COLUMN {column} varchar(1024) NOT NULL DEFAULT ''"
-        )
-    else:
+    if 'sku_profile_storage_path' not in existing_columns:
+        # SQLite and MySQL both accept this portable ADD COLUMN form. It is
+        # needed for fresh SQLite development databases because the field is
+        # restored through SeparateDatabaseAndState below.
         schema_editor.execute(
             f"ALTER TABLE {table} ADD COLUMN {column} varchar(1024) NOT NULL DEFAULT ''"
         )
+    elif schema_editor.connection.vendor == 'mysql':
+        # A previous prototype left this column NOT NULL without a database
+        # default. MySQL supports MODIFY COLUMN, allowing direct SQL inserts
+        # and ORM inserts to use the same safe empty-string default.
+        schema_editor.execute(
+            f"ALTER TABLE {table} MODIFY COLUMN {column} varchar(1024) NOT NULL DEFAULT ''"
+        )
+    # SQLite cannot alter an existing column's default with ALTER TABLE. The
+    # Django model default is sent on every ORM insert, so keeping the legacy
+    # column unchanged is safe and avoids a destructive table rebuild.
 
 
 class Migration(migrations.Migration):
