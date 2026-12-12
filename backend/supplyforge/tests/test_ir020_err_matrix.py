@@ -9,6 +9,7 @@ from django.utils import timezone
 from supplyforge.models import (
     DatasetVersion,
     IngestionSession,
+    Order,
     User,
     Workspace,
     WorkspaceMember,
@@ -124,6 +125,20 @@ class ImportIdempotencyAndErrorMatrixTestCase(TestCase):
         session = IngestionSession.objects.get(id=session_id)
         self.assertEqual(session.status, 'COMPLETED')
         self.assertIsNone(session.error_code)
+
+    def test_order_compatibility_defaults_are_sent_in_bulk_imports(self):
+        """Legacy NOT NULL order columns cannot break Scale bulk inserts."""
+        order = Order(
+            id='ordercompatibility000001',
+            user_id=self.user_id,
+            order_id='ORD-COMPAT-01',
+        )
+        Order.objects.bulk_create([order])
+
+        persisted = Order.objects.get(id=order.id)
+        self.assertEqual(persisted.status, 'UNKNOWN')
+        self.assertFalse(persisted.is_accounting)
+        self.assertFalse(persisted.demand_eligibility_verified)
 
     @patch('supplyforge.views.ingestion.DynamicFileImportService.process_batch_import')
     def test_failed_process_allows_deliberate_reupload_of_same_file(self, process_import):

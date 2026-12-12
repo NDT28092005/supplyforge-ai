@@ -9,6 +9,12 @@ class Order(models.Model):
     amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     buyer_user_name = models.CharField(max_length=255, null=True, blank=True)
     cancelled_after_packaged = models.BooleanField(default=False)
+    # Compatibility fields for databases that were created by the former
+    # operational-demand schema.  Defaults are explicit so bulk imports work
+    # consistently on MySQL and SQLite instead of relying on server defaults.
+    status = models.CharField(max_length=32, default='UNKNOWN')
+    is_accounting = models.BooleanField(default=False)
+    demand_eligibility_verified = models.BooleanField(default=False)
     data = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(null=True, blank=True)
