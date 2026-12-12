@@ -267,6 +267,8 @@ SUPPLYFORGE = {
         'enabled': os.getenv('GOOGLE_OAUTH_ENABLED', 'false').lower() in {'1', 'true', 'yes'},
         'client_id': os.getenv('GOOGLE_CLIENT_ID', '').strip(),
         'client_secret': os.getenv('GOOGLE_CLIENT_SECRET', ''),
+        'redirect_uri': os.getenv('GOOGLE_OAUTH_REDIRECT_URI', '').strip(),
+        'frontend_url': os.getenv('FRONTEND_APP_URL', 'http://localhost:4200').rstrip('/'),
     },
     'odoo': {
         'enabled': os.getenv('ODOO_ENABLED', 'false').lower() in {'1', 'true', 'yes'},

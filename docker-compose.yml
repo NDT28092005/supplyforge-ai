@@ -33,6 +33,11 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    # SMTP and Google OAuth credentials are intentionally kept in the ignored
+    # backend/.env file.  The explicit environment block below still owns the
+    # container-only values (for example MYSQL_HOST=mysql).
+    env_file:
+      - ./backend/.env
     restart: unless-stopped
     stop_grace_period: 45s
     ports:

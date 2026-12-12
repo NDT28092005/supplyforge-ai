@@ -189,8 +189,8 @@ export class AuthPageComponent implements OnInit {
       return;
     }
 
-    if (!this.verificationCode || this.verificationCode.trim().length < 20) {
-      this.errorMessage = 'Vui lòng nhập đầy đủ mã xác thực được gửi đến email.';
+    if (!this.verificationCode || this.verificationCode.trim().length < 32) {
+      this.errorMessage = 'Vui lòng dán đầy đủ mã xác thực được gửi đến email.';
       return;
     }
 

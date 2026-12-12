@@ -62,13 +62,13 @@ def _send_verification_email_sync(to_email: str, recipient_name: str, verificati
                       <h1 style="margin: 0 0 12px 0; font-size: 20px; font-weight: 800; color: #0f172a; text-align: center;">Xác thực địa chỉ Email</h1>
                       <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 1.6; color: #475569; text-align: center;">
                         Xin chào <strong>{recipient_name}</strong>,<br>
-                        Cảm ơn bạn đã tạo tài khoản tại SupplyForge AI. Vui lòng sử dụng mã 6 chữ số dưới đây để kích hoạt tài khoản:
+                        Cảm ơn bạn đã tạo tài khoản tại SupplyForge AI. Vui lòng dán đầy đủ mã xác thực dưới đây để kích hoạt tài khoản:
                       </p>
 
                       <!-- OTP Highlight Box -->
                       <div style="background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%); border-radius: 16px; padding: 24px; text-align: center; margin-bottom: 24px; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);">
                         <span style="display: block; font-size: 11px; font-weight: 700; color: #e0e7ff; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px;">MÃ XÁC THỰC CỦA BẠN</span>
-                        <span style="font-family: 'Consolas', 'Courier New', Courier, monospace; font-size: 38px; font-weight: 900; color: #ffffff; letter-spacing: 8px; display: inline-block;">{verification_code}</span>
+                        <span style="font-family: 'Consolas', 'Courier New', Courier, monospace; font-size: 18px; font-weight: 800; color: #ffffff; letter-spacing: 1px; display: inline-block; overflow-wrap: anywhere;">{verification_code}</span>
                       </div>
 
                       <p style="margin: 0 0 20px 0; font-size: 12px; color: #64748b; text-align: center; line-height: 1.6;">

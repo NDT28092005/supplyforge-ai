@@ -68,3 +68,10 @@ ops/docs/*
 !ops/docs/operations/
 !ops/docs/operations/monitoring-and-load-test.md
 /reports_NCKH/
+
+# Local research artifacts and generated test evidence
+/prototype_nckh_dss/
+/data.zip
+/data.zip:Zone.Identifier
+/frontend/playwright-report/
+/frontend/test-results/

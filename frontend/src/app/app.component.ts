@@ -62,6 +62,10 @@ export class AppComponent implements OnInit {
     if (urlToken) {
       console.info('[Auth Debug] Phát hiện token trên URL. Tiến hành lưu trữ...');
       this.authService.setSession(urlToken, urlRefreshToken || undefined);
+      // The OAuth callback lands on /#/auth. Replace that temporary callback
+      // URL immediately so tokens do not remain in browser history and the
+      // user reaches the authenticated workspace instead of the login screen.
+      void this.router.navigateByUrl('/app/dashboard', { replaceUrl: true });
     }
 
     const requiresPhoneMatch = window.location.href.match(/[?&]requires_phone=true/);

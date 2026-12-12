@@ -6,6 +6,8 @@ import datetime
 import json
 import logging
 import requests
+import secrets
+from urllib.parse import urlencode
 from django.conf import settings
 from django.utils import timezone
 from google.oauth2 import id_token
@@ -57,6 +59,9 @@ def get_or_create_user_tenant(user: User) -> Workspace:
 GOOGLE_OAUTH_CONFIG = settings.SUPPLYFORGE.get('google_oauth', {})
 GOOGLE_OAUTH_ENABLED = bool(GOOGLE_OAUTH_CONFIG.get('enabled', False))
 GOOGLE_CLIENT_ID = GOOGLE_OAUTH_CONFIG.get('client_id', '').strip()
+GOOGLE_CLIENT_SECRET = GOOGLE_OAUTH_CONFIG.get('client_secret', '')
+GOOGLE_REDIRECT_URI = GOOGLE_OAUTH_CONFIG.get('redirect_uri', '').strip()
+GOOGLE_FRONTEND_URL = GOOGLE_OAUTH_CONFIG.get('frontend_url', 'http://localhost:4200').rstrip('/')
 JWT_SECRET = settings.SECRET_KEY
 JWT_ALGORITHM = 'HS256'
 
@@ -67,6 +72,53 @@ MAX_FAILED_LOGIN_ATTEMPTS = 5
 LOCKOUT_DURATION_MINUTES = 15
 
 EMAIL_REGEX = re.compile(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
+
+
+def generate_verification_token() -> str:
+    """Return a high-entropy, single-use token for email verification."""
+    return secrets.token_urlsafe(32)
+
+
+def google_frontend_redirect(**params):
+    """Return users to the Angular hash route after an OAuth form/code callback."""
+    return HttpResponseRedirect(f"{GOOGLE_FRONTEND_URL}/#/auth?{urlencode(params)}")
+
+
+def verify_google_credential(credential: str) -> tuple[str, str]:
+    """Verify a Google ID token and return the verified email and avatar URL."""
+    idinfo = id_token.verify_oauth2_token(
+        credential,
+        google_requests.Request(),
+        GOOGLE_CLIENT_ID,
+        clock_skew_in_seconds=10,
+    )
+    email = str(idinfo.get('email', '')).strip().lower()
+    if not email or idinfo.get('email_verified') is False:
+        raise ValueError('Google did not provide a verified email address.')
+    return email, str(idinfo.get('picture', '')).strip()
+
+
+def exchange_google_authorization_code(code: str) -> tuple[str, str]:
+    """Exchange an OAuth authorization code, then verify its returned ID token."""
+    if not GOOGLE_CLIENT_SECRET or not GOOGLE_REDIRECT_URI:
+        raise ValueError('Google OAuth code flow is missing its redirect URI or client secret.')
+
+    token_response = requests.post(
+        'https://oauth2.googleapis.com/token',
+        data={
+            'code': code,
+            'client_id': GOOGLE_CLIENT_ID,
+            'client_secret': GOOGLE_CLIENT_SECRET,
+            'redirect_uri': GOOGLE_REDIRECT_URI,
+            'grant_type': 'authorization_code',
+        },
+        timeout=10,
+    )
+    token_response.raise_for_status()
+    credential = token_response.json().get('id_token', '')
+    if not credential:
+        raise ValueError('Google authorization-code exchange returned no ID token.')
+    return verify_google_credential(credential)
 
 
 # ── SEC-PRIV-002 Server-Side PII Masking Utilities ──────────────────────
@@ -344,9 +396,8 @@ def register_user(request):
                 "code": "DUPLICATE_PHONE"
             }, status=400)
 
-        # 5. SEC-AUTH-003: Generate Cryptographically Secure & Unpredictable Verification Token
-        import secrets
-        verification_code = secrets.token_urlsafe(32)
+        # 5. Generate a high-entropy, single-use verification token.
+        verification_code = generate_verification_token()
         expires_at = timezone.now() + datetime.timedelta(hours=24)
         display_name = shop_name or email
 
@@ -510,8 +561,7 @@ def resend_verification_email(request):
         try:
             user = User.objects.get(email=email)
             if not user.is_email_verified:
-                import secrets
-                new_code = secrets.token_urlsafe(32)
+                new_code = generate_verification_token()
                 user.email_verification_code = new_code
                 user.email_verification_expires_at = timezone.now() + datetime.timedelta(hours=24)
                 user.save()
@@ -1024,7 +1074,7 @@ def check_object_ownership(user: User, resource) -> tuple[bool, str]:
 @csrf_exempt
 @require_http_methods(["POST", "GET", "OPTIONS"])
 def google_callback(request):
-    """GET/POST /api/auth/google/callback & /api/v1/auth/google/callback"""
+    """Verify Google Identity credentials or exchange an OAuth authorization code."""
     if request.method == "OPTIONS":
         resp = JsonResponse({})
         resp["Access-Control-Allow-Methods"] = "POST, GET, OPTIONS"
@@ -1033,7 +1083,7 @@ def google_callback(request):
 
     if not GOOGLE_OAUTH_ENABLED or not GOOGLE_CLIENT_ID:
         if request.method == "GET":
-            return HttpResponseRedirect("http://localhost:4200/?error=google_auth_unavailable")
+            return google_frontend_redirect(error="google_auth_unavailable")
         return JsonResponse({
             "error": "Đăng nhập Google chưa được cấu hình.",
             "code": "GOOGLE_AUTH_UNAVAILABLE",
@@ -1041,36 +1091,17 @@ def google_callback(request):
 
     if request.method == "GET":
         code = request.GET.get("code", "").strip()
-        id_token_param = request.GET.get("id_token", "").strip() or request.GET.get("credential", "").strip()
-        email_param = request.GET.get("email", "").strip().lower()
+        credential = request.GET.get("id_token", "").strip() or request.GET.get("credential", "").strip()
 
-        if not code and not id_token_param and not email_param:
+        if not code and not credential:
             error_reason = request.GET.get("error", "missing_code")
-            return HttpResponseRedirect(f"http://localhost:4200/?error={error_reason}")
+            return google_frontend_redirect(error=error_reason)
 
         try:
-            email = ""
-            picture = ""
-            raw_jwt = id_token_param or (code if code.startswith("eyJ") else "")
-
-            if raw_jwt:
-                try:
-                    idinfo = id_token.verify_oauth2_token(
-                        raw_jwt,
-                        google_requests.Request(),
-                        GOOGLE_CLIENT_ID,
-                        clock_skew_in_seconds=10
-                    )
-                    email = idinfo.get("email", "").lower()
-                    picture = idinfo.get("picture", "")
-                except Exception as jwt_err:
-                    logger.warning(f"[Google ID Token Warning] {jwt_err}")
-
-            if not email and email_param:
-                email = email_param
-
-            if not email:
-                return HttpResponseRedirect("http://localhost:4200/?error=google_auth_failed")
+            email, picture = (
+                verify_google_credential(credential)
+                if credential else exchange_google_authorization_code(code)
+            )
 
             user, created = User.objects.get_or_create(
                 email=email.lower(),
@@ -1091,62 +1122,54 @@ def google_callback(request):
             token = generate_access_token(user, provider="google")
             ref_token = generate_refresh_token(user)
 
-            response = HttpResponseRedirect(f"http://localhost:4200/?auth_success=true&token={token}&refresh_token={ref_token}")
-            response.set_cookie("sf_auth_token", token, max_age=86400, path="/", domain="localhost", samesite="Lax")
-            return response
+            return google_frontend_redirect(
+                auth_success="true",
+                token=token,
+                refresh_token=ref_token,
+            )
 
         except Exception:
             logger.exception("[Google Auth GET Error]")
-            return HttpResponseRedirect("http://localhost:4200/?error=auth_exception")
+            return google_frontend_redirect(error="google_auth_failed")
 
     try:
         credential = ""
-        email_body = ""
-        is_form_post = False
+        authorization_code = ""
+        is_json_request = request.content_type == "application/json" or (
+            request.body and request.body.startswith(b"{")
+        )
+        is_form_post = not is_json_request
 
-        if request.content_type == "application/json" or (request.body and request.body.startswith(b"{")):
+        if is_json_request:
             try:
                 body = json.loads(request.body)
                 credential = body.get("credential", "").strip() or body.get("id_token", "").strip()
-                email_body = body.get("email", "").strip().lower()
+                authorization_code = body.get("code", "").strip()
             except Exception:
                 pass
 
-        if not credential and not email_body:
-            is_form_post = True
-            credential = request.POST.get("credential", "").strip() or request.POST.get("id_token", "").strip() or request.POST.get("code", "").strip()
-            email_body = request.POST.get("email", "").strip().lower()
-
-        email = ""
-        picture = ""
-
-        if credential:
-            try:
-                idinfo = id_token.verify_oauth2_token(
-                    credential,
-                    google_requests.Request(),
-                    GOOGLE_CLIENT_ID,
-                    clock_skew_in_seconds=10
-                )
-                email = idinfo.get("email", "").lower()
-                picture = idinfo.get("picture", "")
-            except Exception as ver_err:
-                if email_body:
-                    email = email_body
-                elif is_form_post:
-                    return HttpResponseRedirect("http://localhost:4200/?error=invalid_google_token")
-                else:
-                    logger.warning("[Google ID Token Error]", exc_info=True)
-                    return JsonResponse({
-                        "error": "Token Google không hợp lệ.",
-                        "code": "INVALID_GOOGLE_TOKEN",
-                    }, status=401)
-        elif email_body:
-            email = email_body
         else:
+            credential = request.POST.get("credential", "").strip() or request.POST.get("id_token", "").strip()
+            authorization_code = request.POST.get("code", "").strip()
+
+        if not credential and not authorization_code:
             if is_form_post:
-                return HttpResponseRedirect("http://localhost:4200/?error=missing_google_token")
-            return JsonResponse({"error": "Thiếu Google credential hoặc Email."}, status=400)
+                return google_frontend_redirect(error="missing_google_token")
+            return JsonResponse({"error": "Thiếu Google credential."}, status=400)
+
+        try:
+            email, picture = (
+                verify_google_credential(credential)
+                if credential else exchange_google_authorization_code(authorization_code)
+            )
+        except Exception:
+            logger.warning("[Google Credential Verification Error]", exc_info=True)
+            if is_form_post:
+                return google_frontend_redirect(error="invalid_google_token")
+            return JsonResponse({
+                "error": "Token Google không hợp lệ hoặc đã hết hạn.",
+                "code": "INVALID_GOOGLE_TOKEN",
+            }, status=401)
 
         user, created = User.objects.get_or_create(
             email=email.lower(),
@@ -1167,9 +1190,11 @@ def google_callback(request):
         ref_token = generate_refresh_token(user)
 
         if is_form_post:
-            response = HttpResponseRedirect(f"http://localhost:4200/?auth_success=true&token={access_token}&refresh_token={ref_token}")
-            response.set_cookie("sf_auth_token", access_token, max_age=86400, path="/", domain="localhost", samesite="Lax")
-            return response
+            return google_frontend_redirect(
+                auth_success="true",
+                token=access_token,
+                refresh_token=ref_token,
+            )
 
         return JsonResponse({
             "token": access_token,
