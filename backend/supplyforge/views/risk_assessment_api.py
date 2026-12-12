@@ -2,6 +2,7 @@ import logging
 import os
 import pandas as pd
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q, Count, FloatField, IntegerField
 from django.db.models.functions import Cast
 from rest_framework import status
@@ -56,19 +57,31 @@ def run_and_persist_assessments(request=None, session_id=None, workspace_id=1, u
 
     session = None
     if session_id:
-        try:
-            session = IngestionSession.objects.get(id=session_id)
-        except IngestionSession.DoesNotExist:
-            pass
+        session_queryset = IngestionSession.objects.all()
+        # A session UUID must never be usable to access another workspace when
+        # this endpoint is called through an authenticated request.  Tests and
+        # trusted internal callers intentionally continue to work without a
+        # request tenant context.
+        if request is not None and getattr(request, 'tenant_context_validated', False):
+            workspace_id = getattr(request, 'workspace_id', None)
+            if workspace_id:
+                session_queryset = session_queryset.filter(workspace_id=workspace_id)
+        session = session_queryset.filter(id=session_id).first()
 
-    if not session:
+    # Only legacy/internal callers without a session id may use the latest
+    # session fallback.  A supplied but inaccessible UUID must not silently
+    # switch the request to another tenant's most recent dataset.
+    if not session and not session_id:
         session = IngestionSession.objects.order_by('-created_at').first()
 
     if not session:
-        _auto_populate_assessments_from_products(session_id)
+        message = 'Không tìm thấy phiên nhập dữ liệu để tạo đánh giá rủi ro.'
         if request is not None:
-            return Response({'status': 'SUCCESS', 'message': 'Auto-populated risk assessments from products.'})
-        return {'status': 'SUCCESS'}
+            return Response(
+                {'error': message, 'code': 'SESSION_NOT_FOUND'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return {'status': 'FAILED', 'error': message, 'persisted_count': 0}
 
     # 1. DAT-11 Readiness Gate Check
     if session.status == 'NOT_READY':
@@ -104,10 +117,7 @@ def run_and_persist_assessments(request=None, session_id=None, workspace_id=1, u
     reports_dir = os.path.join(PROJECT_ROOT, 'reports')
 
     if pred_df is None or pred_df.empty:
-        _auto_populate_assessments_from_products(session_id)
-        if request is not None:
-            return Response({'status': 'SUCCESS', 'message': 'Auto-populated risk assessments from products.'})
-        return {'status': 'SUCCESS'}
+        return _create_baseline_assessments_response(session, request)
 
 
     try:
@@ -165,6 +175,13 @@ def run_and_persist_assessments(request=None, session_id=None, workspace_id=1, u
                 'risk_score': obj.risk_score
             })
 
+        # An empty assembler response is not a successful risk assessment.
+        # Fall back to the imported operational data, which is available for
+        # normal CSV imports even when an optional trained-model artifact is
+        # not installed on a development machine.
+        if not persisted_records:
+            return _create_baseline_assessments_response(session, request)
+
         session.m3_risk_assessments_json = result
         session.save(update_fields=['m3_risk_assessments_json', 'updated_at'])
 
@@ -184,6 +201,45 @@ def run_and_persist_assessments(request=None, session_id=None, workspace_id=1, u
             {'error': f'Lỗi lưu trữ Risk Assessment M3-07: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+
+
+def _create_baseline_assessments_response(session, request=None):
+    """Create assessments directly from the dataset imported in ``session``.
+
+    The ML artefacts are optional at runtime.  The product/order facts written
+    by the import flow are not.  This keeps the user journey deterministic:
+    import successful -> an assessment exists -> monitoring can run.
+    """
+    result = _auto_populate_assessments_from_products(str(session.id))
+    persisted_count = int((result or {}).get('persisted_count', 0))
+
+    if persisted_count:
+        payload = {
+            'session_id': str(session.id),
+            'status': 'SUCCESS',
+            'persisted_count': persisted_count,
+            'source': 'IMPORTED_OPERATIONAL_DATA',
+            'message': 'Đã tạo đánh giá rủi ro từ dữ liệu vừa nhập.',
+        }
+        if request is not None:
+            return Response(payload, status=status.HTTP_201_CREATED)
+        return payload
+
+    detail = (result or {}).get('reason') or (
+        'Phiên nhập chưa tạo SKU hoặc dữ liệu bán hàng hợp lệ để đánh giá.'
+    )
+    payload = {
+        'error': (
+            'Chưa thể đánh giá rủi ro cho bộ dữ liệu này. '
+            'Hãy kiểm tra lại cột Mã SKU, Số lượng và tối thiểu một dòng dữ liệu hợp lệ.'
+        ),
+        'code': 'NO_ASSESSABLE_IMPORTED_DATA',
+        'detail': detail,
+        'session_id': str(session.id),
+    }
+    if request is not None:
+        return Response(payload, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+    return {'status': 'FAILED', 'persisted_count': 0, **payload}
 
 
 @api_view(['GET'])
@@ -364,10 +420,14 @@ def get_sku_risk_assessment(request, sku_id):
     })
 
 
+@transaction.atomic
 def _auto_populate_assessments_from_products(session_id=None):
     """
     Auto-populates SlowMovingRiskAssessment DB table from real imported Product + Order data.
     Calculates real evidence: sales velocity, DSLS, zero-rate, ADI from actual OrderItem history.
+
+    Returns a small result object instead of silently succeeding.  Callers use
+    this to decide whether it is safe to advance to monitoring.
     """
     from datetime import timedelta
     from django.db.models import Max, Sum, Count, Q
@@ -382,13 +442,51 @@ def _auto_populate_assessments_from_products(session_id=None):
     )
     if not session:
         logger.warning('Skipping risk auto-population without an explicit ingestion session.')
-        return
-    workspace_user_id = str(session.workspace.owner_id or session.workspace_id)
+        return {
+            'persisted_count': 0,
+            'reason': 'Không tìm thấy phiên nhập dữ liệu.',
+        }
+
+    # Data is stored under the account that performed the import.  For an
+    # owner this equals ``workspace.owner_id``; for a workspace member it can
+    # be different.  Product/order lineage gives us the precise import owner
+    # and prevents a member's successful import from appearing empty here.
+    import_session_id = str(session.id)
+    imported_user_ids = set()
+    try:
+        imported_user_ids.update(
+            str(value)
+            for value in Product.objects.filter(
+                data__lineage__session_id=import_session_id,
+            ).exclude(user_id__isnull=True).values_list('user_id', flat=True).distinct()
+            if value is not None
+        )
+        imported_user_ids.update(
+            str(value)
+            for value in Order.objects.filter(
+                data__lineage__session_id=import_session_id,
+            ).exclude(user_id__isnull=True).values_list('user_id', flat=True).distinct()
+            if value is not None
+        )
+    except Exception as exc:
+        # JSON key transforms are supported by the project databases.  The
+        # fallback keeps pre-lineage datasets usable on an older database.
+        logger.warning(
+            'Could not resolve imported merchant from session lineage %s: %s',
+            import_session_id,
+            exc,
+        )
+
+    if not imported_user_ids:
+        fallback_owner_id = session.workspace.owner_id or session.workspace_id
+        imported_user_ids.add(str(fallback_owner_id))
+
+    merchant_user_ids = sorted(imported_user_ids)
     real_items = []
     seen_skus = set()
 
     # Determine reference date from actual data
-    max_order_dt = Order.objects.filter(user_id=workspace_user_id).aggregate(Max('created_at'))['created_at__max']
+    max_order_dt = Order.objects.filter(user_id__in=merchant_user_ids).aggregate(Max('created_at'))['created_at__max']
     ref_date = max_order_dt if max_order_dt else timezone.now()
 
     ninety_days_ago = ref_date - timedelta(days=90)
@@ -399,8 +497,8 @@ def _auto_populate_assessments_from_products(session_id=None):
     seen_skus = set()
     real_items = []
 
-    p_qs = Product.objects.filter(user_id=workspace_user_id)
-    for p in p_qs:
+    p_qs = Product.objects.filter(user_id__in=merchant_user_ids)
+    for p in p_qs.iterator(chunk_size=2000):
         sku_val = p.item_sku or p.third_party_id or f"SKU_{p.id}"
         name_val = p.product_name or f"Product {sku_val}"
         if sku_val not in seen_skus:
@@ -418,8 +516,8 @@ def _auto_populate_assessments_from_products(session_id=None):
 
     if not real_items:
         oi_items = OrderItem.objects.filter(
-            order__user_id=workspace_user_id,
-        ).values('sku', 'product_name').distinct()[:1000]
+            order__user_id__in=merchant_user_ids,
+        ).values('sku', 'product_name').distinct()
         for item in oi_items:
             sku_val = item.get('sku')
             name_val = item.get('product_name')
@@ -438,7 +536,11 @@ def _auto_populate_assessments_from_products(session_id=None):
 
     if not real_items:
         SlowMovingRiskAssessment.objects.filter(session=session).delete()
-        return
+        return {
+            'persisted_count': 0,
+            'reason': 'Không tìm thấy SKU từ phiên nhập này để tạo đánh giá.',
+            'merchant_user_ids': merchant_user_ids,
+        }
 
     # Delete old assessments for this session
     SlowMovingRiskAssessment.objects.filter(session=session).delete()
@@ -447,7 +549,7 @@ def _auto_populate_assessments_from_products(session_id=None):
     evidence_map = {}
     
     oi_stats_90d_sku = OrderItem.objects.filter(
-        order__user_id=workspace_user_id,
+        order__user_id__in=merchant_user_ids,
         order__created_at__gte=ninety_days_ago, order__created_at__lte=ref_date
     ).values('sku').annotate(
         sold_90d=Sum('quantity'),
@@ -457,7 +559,7 @@ def _auto_populate_assessments_from_products(session_id=None):
     stats_90d_sku = {r['sku'].upper().strip(): r for r in oi_stats_90d_sku if r.get('sku')}
 
     oi_stats_90d_name = OrderItem.objects.filter(
-        order__user_id=workspace_user_id,
+        order__user_id__in=merchant_user_ids,
         order__created_at__gte=ninety_days_ago, order__created_at__lte=ref_date
     ).values('product_name').annotate(
         sold_90d=Sum('quantity'),
@@ -467,37 +569,37 @@ def _auto_populate_assessments_from_products(session_id=None):
     stats_90d_name = {r['product_name'].strip(): r for r in oi_stats_90d_name if r.get('product_name')}
 
     oi_stats_30d_sku = OrderItem.objects.filter(
-        order__user_id=workspace_user_id,
+        order__user_id__in=merchant_user_ids,
         order__created_at__gte=thirty_days_ago, order__created_at__lte=ref_date
     ).values('sku').annotate(sold_30d=Sum('quantity'))
     stats_30d_sku = {r['sku'].upper().strip(): r['sold_30d'] for r in oi_stats_30d_sku if r.get('sku')}
 
     oi_stats_30d_name = OrderItem.objects.filter(
-        order__user_id=workspace_user_id,
+        order__user_id__in=merchant_user_ids,
         order__created_at__gte=thirty_days_ago, order__created_at__lte=ref_date
     ).values('product_name').annotate(sold_30d=Sum('quantity'))
     stats_30d_name = {r['product_name'].strip(): r['sold_30d'] for r in oi_stats_30d_name if r.get('product_name')}
 
     oi_stats_7d_sku = OrderItem.objects.filter(
-        order__user_id=workspace_user_id,
+        order__user_id__in=merchant_user_ids,
         order__created_at__gte=seven_days_ago, order__created_at__lte=ref_date
     ).values('sku').annotate(sold_7d=Sum('quantity'))
     stats_7d_sku = {r['sku'].upper().strip(): r['sold_7d'] for r in oi_stats_7d_sku if r.get('sku')}
 
     oi_stats_7d_name = OrderItem.objects.filter(
-        order__user_id=workspace_user_id,
+        order__user_id__in=merchant_user_ids,
         order__created_at__gte=seven_days_ago, order__created_at__lte=ref_date
     ).values('product_name').annotate(sold_7d=Sum('quantity'))
     stats_7d_name = {r['product_name'].strip(): r['sold_7d'] for r in oi_stats_7d_name if r.get('product_name')}
 
     total_orders_sku = {
         r['sku'].upper().strip(): r['cnt']
-        for r in OrderItem.objects.filter(order__user_id=workspace_user_id).values('sku').annotate(cnt=Count('id'))
+        for r in OrderItem.objects.filter(order__user_id__in=merchant_user_ids).values('sku').annotate(cnt=Count('id'))
         if r.get('sku')
     }
     total_orders_name = {
         r['product_name'].strip(): r['cnt']
-        for r in OrderItem.objects.filter(order__user_id=workspace_user_id).values('product_name').annotate(cnt=Count('id'))
+        for r in OrderItem.objects.filter(order__user_id__in=merchant_user_ids).values('product_name').annotate(cnt=Count('id'))
         if r.get('product_name')
     }
 
@@ -541,7 +643,10 @@ def _auto_populate_assessments_from_products(session_id=None):
     assessments_to_create = []
 
     for item in real_items:
-        ev = evidence_map.get(item['sku'], {})
+        ev = evidence_map.get(
+            (item.get('item_sku') or item.get('sku') or '').upper().strip(),
+            {},
+        )
         velocity = ev.get('velocity_90d', 0)
         dsls = ev.get('dsls', 999)
         zero_rate = ev.get('zero_rate_90d', 1.0)
@@ -597,7 +702,15 @@ def _auto_populate_assessments_from_products(session_id=None):
                 r_class = 'LOW_RISK'
         else:
             prob = round(risk_probability, 4)
-            r_class = risk_class
+            r_class = {
+                'CRITICAL': 'CRITICAL',
+                'HIGH': 'HIGH_RISK',
+                'HIGH_RISK': 'HIGH_RISK',
+                'MEDIUM': 'MEDIUM_RISK',
+                'MEDIUM_RISK': 'MEDIUM_RISK',
+                'LOW': 'LOW_RISK',
+                'LOW_RISK': 'LOW_RISK',
+            }.get(str(risk_class).upper(), 'MEDIUM_RISK')
 
         score = round(prob * 100.0, 1)
 
@@ -669,6 +782,14 @@ def _auto_populate_assessments_from_products(session_id=None):
             )
         except Exception as e:
             logger.error("Auto decision generator failed: %s", e)
+
+    persisted_count = SlowMovingRiskAssessment.objects.filter(session=session_obj).count()
+    return {
+        'persisted_count': persisted_count,
+        'merchant_user_ids': merchant_user_ids,
+        'source': 'IMPORTED_OPERATIONAL_DATA',
+        'reason': None if persisted_count else 'Không thể lưu đánh giá rủi ro từ SKU đã nhập.',
+    }
 
 
 @api_view(['GET'])

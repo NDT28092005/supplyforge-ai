@@ -27,9 +27,11 @@ def execute_risk_monitoring(request):
             status=status.HTTP_400_BAD_REQUEST
         )
 
-    try:
-        session = IngestionSession.objects.get(id=session_id)
-    except IngestionSession.DoesNotExist:
+    session_queryset = IngestionSession.objects.all()
+    if getattr(request, 'tenant_context_validated', False) and getattr(request, 'workspace_id', None):
+        session_queryset = session_queryset.filter(workspace_id=request.workspace_id)
+    session = session_queryset.filter(id=session_id).first()
+    if not session:
         return Response(
             {'error': f'Không tìm thấy IngestionSession với ID {session_id}'},
             status=status.HTTP_404_NOT_FOUND
@@ -68,9 +70,63 @@ def execute_risk_monitoring(request):
         assessments_data = session.m3_risk_assessments_json.get('assessments', [])
 
     if not assessments_data:
+        # Defence in depth: a completed import must not force a user to know
+        # or manually execute internal M3 stages.  This also repairs sessions
+        # created by an earlier version that did not persist the assessment
+        # snapshot during import.
+        try:
+            from supplyforge.views.risk_assessment_api import _auto_populate_assessments_from_products
+
+            recovery = _auto_populate_assessments_from_products(str(session.id))
+            db_assessments = SlowMovingRiskAssessment.objects.filter(session=session)
+            if db_assessments.exists():
+                for r in db_assessments:
+                    assessments_data.append({
+                        'sku': r.sku,
+                        'canonical_sku_id': r.canonical_sku_id,
+                        'product_name': r.product_name,
+                        'category': r.category,
+                        'assessment': {
+                            'risk_class': r.risk_class,
+                            'risk_probability': r.risk_probability,
+                            'risk_score': r.risk_score,
+                        },
+                        'primary_signals': r.primary_signals,
+                        'supporting_signals': r.supporting_signals,
+                        'diagnostics': r.diagnostics,
+                        'evidence': r.evidence,
+                        'metadata': {
+                            'decision_cutoff': r.decision_cutoff,
+                            'model_version': r.model_version,
+                            'calibration_version': r.calibration_version,
+                            'diagnostic_rule_version': r.diagnostic_rule_version,
+                            'data_version': r.dataset_version,
+                        },
+                        'assessment_status': r.assessment_status,
+                    })
+            elif recovery:
+                logger.info(
+                    'Risk monitoring found no recoverable assessments for session %s: %s',
+                    session_id,
+                    recovery.get('reason'),
+                )
+        except Exception:
+            logger.exception(
+                'Could not prepare risk assessments before monitoring session %s',
+                session_id,
+            )
+
+    if not assessments_data:
         return Response(
-            {'error': 'Chưa tìm thấy dữ liệu Risk Assessment M3-06 / M3-07 để giám sát. Vui lòng chạy M3-06 / M3-07 trước.'},
-            status=status.HTTP_400_BAD_REQUEST
+            {
+                'error': (
+                    'Chưa thể đánh giá rủi ro vì phiên nhập này chưa có SKU hợp lệ. '
+                    'Hãy kiểm tra lại cột Mã SKU, Số lượng và các dòng dữ liệu bị loại.'
+                ),
+                'code': 'NO_ASSESSABLE_IMPORTED_DATA',
+                'session_id': str(session.id),
+            },
+            status=status.HTTP_422_UNPROCESSABLE_ENTITY,
         )
 
     # 2. Execute Monitoring Engine

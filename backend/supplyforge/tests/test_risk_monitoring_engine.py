@@ -8,7 +8,14 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import pandas as pd
-from supplyforge.models import IngestionSession, Workspace, SlowMovingRiskAssessment, RiskMonitoringRun
+from supplyforge.models import (
+    IngestionSession,
+    Product,
+    RiskMonitoringRun,
+    SlowMovingRiskAssessment,
+    User,
+    Workspace,
+)
 from src.analytics.risk_monitoring_engine import RiskMonitoringEngine
 
 
@@ -62,6 +69,49 @@ class RiskMonitoringEngineTestCase(TestCase):
         self.assertEqual(db_runs.count(), 1)
         run_obj = db_runs.first()
         self.assertEqual(run_obj.total_skus_evaluated, 1)
+
+    def test_completed_import_is_recovered_before_monitoring(self):
+        """Monitoring must work for an imported session without M3 JSON data."""
+        owner = User.objects.create(
+            email='monitoring-import-owner@example.com',
+            status=User.STATUS_ACTIVE,
+            is_email_verified=True,
+        )
+        workspace = Workspace.objects.create(
+            name='Imported inventory workspace',
+            slug='imported-inventory-monitoring',
+            owner=owner,
+        )
+        imported_session = IngestionSession.objects.create(
+            workspace=workspace,
+            original_filename='inventory.csv',
+            status='COMPLETED',
+        )
+        Product.objects.create(
+            id='product-mon-000000000001',
+            user_id=str(owner.id),
+            third_party_id='imported-inventory-1',
+            item_sku='SKU-IMPORTED-01',
+            product_name='Imported inventory SKU',
+            stock=12,
+            cost=125000,
+            data={'lineage': {'session_id': str(imported_session.id)}},
+        )
+
+        # This mirrors a legacy/partial session: step 4 receives no previous
+        # M3 snapshot and must rebuild its data from the completed import.
+        response = self.client.post(
+            '/api/v1/risk/monitoring/run',
+            {'session_id': str(imported_session.id)},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['total_skus_evaluated'], 1)
+        self.assertEqual(
+            SlowMovingRiskAssessment.objects.filter(session=imported_session).count(),
+            1,
+        )
 
     def test_list_and_alerts_apis(self):
         """Test GET /api/v1/risk/monitoring and GET /api/v1/risk/monitoring/alerts endpoints."""

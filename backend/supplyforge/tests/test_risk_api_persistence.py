@@ -8,7 +8,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import pandas as pd
-from supplyforge.models import IngestionSession, Workspace, SlowMovingRiskAssessment
+from supplyforge.models import IngestionSession, Product, SlowMovingRiskAssessment, User, Workspace
 
 
 class RiskApiPersistenceTestCase(TestCase):
@@ -46,6 +46,44 @@ class RiskApiPersistenceTestCase(TestCase):
         self.assertEqual(rec.sku, "SKU_101")
         self.assertEqual(rec.risk_class, "CRITICAL")
         self.assertEqual(rec.risk_score, 96.0)
+
+    def test_completed_import_without_model_snapshot_uses_imported_data(self):
+        """A normal CSV import does not depend on optional M3 model files."""
+        owner = User.objects.create(
+            email='risk-import-owner@example.com',
+            status=User.STATUS_ACTIVE,
+            is_email_verified=True,
+        )
+        workspace = Workspace.objects.create(
+            name='Risk imported data workspace',
+            slug='risk-imported-data-workspace',
+            owner=owner,
+        )
+        imported_session = IngestionSession.objects.create(
+            workspace=workspace,
+            original_filename='inventory.csv',
+            status='COMPLETED',
+        )
+        Product.objects.create(
+            id='product-risk-000000000001',
+            user_id=str(owner.id),
+            third_party_id='risk-import-product',
+            item_sku='SKU-RISK-IMPORTED',
+            product_name='SKU imported from CSV',
+            stock=8,
+            cost=100000,
+            data={'lineage': {'session_id': str(imported_session.id)}},
+        )
+
+        response = self.client.post(
+            '/api/v1/risk/assessments',
+            {'session_id': str(imported_session.id)},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['source'], 'IMPORTED_OPERATIONAL_DATA')
+        self.assertEqual(response.data['persisted_count'], 1)
 
     def test_dat11_readiness_gate_blocking(self):
         """Test DAT-11 readiness gate check blocks NOT_READY sessions."""
