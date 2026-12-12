@@ -351,6 +351,42 @@
 
 .services-page .section-heading h2 { margin-inline: auto; max-width: 21ch; }
 
+@media (min-width: 1600px) {
+  .services-page { max-width: 96rem; padding-inline: 2rem; }
+}
+
 @media (min-width: 1600px) and (min-height: 1200px) {
-  .services-page { max-width: 100rem; }
+  .services-page { max-width: 100rem; padding-inline: 2rem; }
+}
+
+@media (min-width: 821px) and (max-width: 1100px) {
+  .services-page { padding-inline: clamp(1rem, 2.7vw, 1.5rem); }
+  .services-page .internal-hero { gap: 2rem; padding: clamp(1.65rem, 4vw, 2.75rem); }
+  .services-page .internal-hero h1 { font-size: clamp(2.2rem, 4vw, 3.45rem); }
+  .services-page .service-stack article { grid-template-columns: 1.55rem minmax(0, 1fr); }
+  .services-page .service-stack b { display: none; }
+}
+
+@media (min-width: 561px) and (max-width: 820px) {
+  .services-page { padding: 1.1rem 1.25rem 2.5rem; }
+  .services-page .internal-hero { gap: 1.4rem; padding: clamp(1.4rem, 4vw, 2rem); }
+  .services-page .service-stack { max-width: none; }
+  .services-page .service-index { padding-block: clamp(3.4rem, 8vw, 4.75rem); }
+}
+
+@media (max-width: 560px) {
+  .services-page { padding: .8rem clamp(.8rem, 4vw, 1rem) 2.25rem; }
+  .services-page .internal-hero { border-radius: 1rem; gap: 1.25rem; padding: 1.25rem; }
+  .services-page .internal-hero h1 { font-size: clamp(2.35rem, 10.5vw, 3.2rem); }
+  .services-page .hero-actions .button { min-height: 2.8rem; width: 100%; }
+  .services-page .service-stack { padding: .85rem; }
+  .services-page .service-stack article { grid-template-columns: 1.45rem minmax(0, 1fr); padding: .85rem; }
+  .services-page .service-stack b { display: none; }
+  .services-page .stack-line { display: none; }
+  .services-page .feature-list { gap: .65rem; margin-top: 2.5rem; }
+  .services-page .answer-list article { padding: 1.15rem 1.25rem; }
+}
+
+@media (max-width: 390px) {
+  .services-page .feature-list article { grid-template-columns: 2.1rem minmax(0, 1fr); padding: 1rem; }
 }

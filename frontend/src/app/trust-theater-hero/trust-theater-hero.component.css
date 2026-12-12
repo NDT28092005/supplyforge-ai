@@ -113,17 +113,70 @@ app-public-scene { display: block; height: 100%; inset: 0; position: absolute; w
   .closing-cta { align-items: flex-start; border-radius: 1rem; }
 }
 
-/* Keep the Home intentional on large, tall desktop displays instead of
-   leaving a narrow 1240px composition in an oversized browser window. */
-@media (min-width: 1600px) and (min-height: 1200px) {
+/* Wide desktops use the available workspace; the measure of the copy stays
+   controlled while the logistics scene can breathe. */
+@media (min-width: 1600px) {
   .public-page {
-    inline-size: min(calc(100% - 3rem), 100rem);
+    inline-size: min(calc(100% - 3rem), 96rem);
     max-width: none;
-    padding: 1.8rem 2rem 0;
+    padding: 1.6rem 2rem 0;
   }
-  .home-hero { min-height: 47.5rem; }
-  .hero-field { min-height: 47.5rem; }
+  .home-hero { min-height: 42rem; }
+  .hero-field { min-height: 42rem; }
+  .hero-copy { padding: clamp(2.5rem, 5vw, 5.5rem); }
+}
+
+/* This is the exact high-resolution density used for the 1847px-wide,
+   2828px-tall display reference. */
+@media (min-width: 1600px) and (min-height: 1200px) {
+  .public-page { inline-size: min(calc(100% - 3rem), 100rem); padding-top: 1.8rem; }
+  .home-hero, .hero-field { min-height: 47.5rem; }
   .hero-copy { padding: clamp(2.75rem, 5vw, 6rem); }
+}
+
+/* A landscape tablet or compact laptop retains both parts of the hero, but
+   avoids squeezing the copy into a narrow column. */
+@media (min-width: 921px) and (max-width: 1100px) {
+  .public-page { padding-inline: clamp(1rem, 2.7vw, 1.4rem); }
+  .home-hero { grid-template-columns: minmax(0, .98fr) minmax(0, 1.02fr); min-height: 36rem; }
+  .hero-copy { padding: clamp(1.75rem, 4vw, 3rem); }
+  .hero-copy h1 { font-size: clamp(2.75rem, 5vw, 4.5rem); }
+  .hero-field { min-height: 36rem; }
+}
+
+@media (min-width: 1101px) and (max-width: 1599px) {
+  .hero-copy { padding-inline: clamp(2rem, 4.25vw, 3.6rem); }
+}
+
+/* Tablet portrait makes the reading sequence deliberate: copy first, then
+   the visual context, without an oversized 3D panel. */
+@media (min-width: 641px) and (max-width: 920px) {
+  .public-page { padding: 1.1rem 1.25rem 0; }
+  .home-hero { min-height: 0; }
+  .hero-copy { padding: clamp(2rem, 6vw, 3.35rem); }
+  .hero-field { min-height: clamp(25rem, 62vw, 28rem); }
+  .hero-field__story { font-size: .67rem; }
+  .hero-field__story strong { font-size: .68rem; }
+  .hero-field__story small { font-size: .57rem; }
+  .process-section { padding-block: clamp(4.5rem, 9vw, 6rem); }
+}
+
+@media (max-width: 640px) {
+  .public-page { padding-inline: clamp(.75rem, 4vw, 1rem); }
+  .hero-actions .button, .closing-cta .button { min-height: 2.8rem; }
+  .hero-field { min-height: clamp(22rem, 94vw, 25rem); }
+}
+
+@media (max-width: 390px) {
+  .hero-copy { padding-inline: 1.15rem; }
+  .hero-copy h1 { font-size: clamp(2.5rem, 12vw, 3.1rem); }
+  .hero-field__topline { font-size: .48rem; }
+  .hero-field__story { left: .75rem; right: .75rem; }
+}
+
+@media (min-width: 921px) and (max-height: 820px) {
+  .home-hero, .hero-field { min-height: 34rem; }
+  .hero-copy { padding-block: clamp(1.75rem, 4vw, 3rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {

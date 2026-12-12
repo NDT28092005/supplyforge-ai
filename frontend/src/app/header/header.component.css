@@ -458,6 +458,35 @@
   .login-button { font-size: .62rem; padding: .64rem .65rem; }
 }
 
+@media (min-width: 901px) and (max-width: 1100px) {
+  .sf-header__inner,
+  .sf-header:not(.sf-header--app) .sf-header__inner {
+    gap: .85rem;
+    min-height: 4.35rem;
+    padding-inline: 1.15rem;
+  }
+
+  .sf-header:not(.sf-header--app) .sf-header__nav { gap: .1rem; }
+  .sf-header:not(.sf-header--app) .sf-header__nav a { font-size: .67rem; padding-inline: .55rem; }
+  .sf-header:not(.sf-header--app) .demo-button { display: none; }
+}
+
+@media (max-width: 640px) {
+  .sf-header__inner { gap: .6rem; padding-inline: clamp(.7rem, 3vw, .95rem); }
+  .sf-header__actions { gap: .35rem; }
+  .mobile-menu { padding: .55rem clamp(.75rem, 4vw, 1.2rem) max(1rem, env(safe-area-inset-bottom)); }
+  .mobile-menu a,
+  .mobile-menu button { min-height: 2.75rem; padding-block: .7rem; }
+}
+
+@media (max-width: 390px) {
+  .sf-brand { gap: .45rem; }
+  .sf-brand__mark { height: 2.15rem; width: 2.15rem; }
+  .sf-brand__copy strong { font-size: .82rem; }
+  .login-button { gap: .32rem; }
+  .login-button span { display: none; }
+}
+
 /* Keep the public navigation human and legible without touching the app workspace. */
 .sf-header:not(.sf-header--app) {
   background: rgba(247, 247, 241, .92);
@@ -508,15 +537,25 @@
   font-size: .72rem;
 }
 
+@media (min-width: 1600px) {
+  .sf-header__inner,
+  .sf-header:not(.sf-header--app) .sf-header__inner {
+    max-width: min(calc(100% - 3rem), 96rem);
+    min-height: 5rem;
+    padding-inline: 2rem;
+  }
+
+  .sf-brand__mark { height: 2.7rem; width: 2.7rem; }
+  .sf-header:not(.sf-header--app) .sf-header__nav a { padding: .72rem .9rem; }
+  .sf-header:not(.sf-header--app) .login-button { padding: .84rem 1rem; }
+}
+
 @media (min-width: 1600px) and (min-height: 1200px) {
   .sf-header__inner,
   .sf-header:not(.sf-header--app) .sf-header__inner {
     max-width: min(calc(100% - 3rem), 100rem);
     min-height: 5.35rem;
-    padding-inline: 2rem;
   }
 
   .sf-brand__mark { height: 2.8rem; width: 2.8rem; }
-  .sf-header:not(.sf-header--app) .sf-header__nav a { padding: .72rem .9rem; }
-  .sf-header:not(.sf-header--app) .login-button { padding: .84rem 1rem; }
 }

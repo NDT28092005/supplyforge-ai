@@ -32,7 +32,19 @@
 .public-footer > button:hover { color: #0e1f2f; }
 
 @media (max-width: 720px) {
-  .public-footer { align-items: start; grid-template-columns: 1fr; margin-top: 2.25rem; }
+  .public-footer { align-items: start; grid-template-columns: 1fr; margin-top: 2.25rem; padding-bottom: max(2rem, env(safe-area-inset-bottom)); }
+  .public-footer__links { gap: 1rem; }
+  .public-footer > button { min-height: 2.75rem; }
+}
+
+@media (min-width: 721px) and (max-width: 900px) {
+  .public-footer { grid-template-columns: minmax(0, 1fr) auto; }
+  .public-footer__identity { grid-column: 1 / -1; }
+  .public-footer > button { justify-self: end; }
+}
+
+@media (min-width: 1600px) {
+  .public-footer { max-width: min(calc(100% - 3rem), 96rem); }
 }
 
 @media (min-width: 1600px) and (min-height: 1200px) {
