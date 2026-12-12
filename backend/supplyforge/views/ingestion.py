@@ -542,6 +542,18 @@ def process_file(request):
                 'error': 'Chế độ import không khớp với phiên ingestion.',
                 'code': 'SESSION_TYPE_MISMATCH',
             }, status=status.HTTP_400_BAD_REQUEST)
+        if session.status == 'PROCESSING':
+            return Response({
+                'error': 'Phiên nhập này đang được xử lý. Vui lòng chờ kết quả thay vì gửi lại yêu cầu.',
+                'code': 'IMPORT_ALREADY_PROCESSING',
+                'sessionId': str(session.id),
+            }, status=status.HTTP_409_CONFLICT)
+        if session.status == 'COMPLETED':
+            return Response({
+                'error': 'Tệp này đã được nhập thành công. Hãy tải tệp khác hoặc bắt đầu một phiên nhập mới.',
+                'code': 'IMPORT_ALREADY_COMPLETED',
+                'sessionId': str(session.id),
+            }, status=status.HTTP_409_CONFLICT)
 
     if not file_obj and session:
         try:
@@ -568,6 +580,15 @@ def process_file(request):
             mapping_rule = mapping_rule_raw
 
     try:
+        # The synchronous import route owns the lifecycle of its session.
+        # Keeping this explicit prevents a stale MAPPING state from being
+        # mistaken for a duplicate upload after a server-side failure.
+        if session:
+            session.status = 'PROCESSING'
+            session.error_code = None
+            session.error_message = None
+            session.save(update_fields=['status', 'error_code', 'error_message', 'updated_at'])
+
         res = DynamicFileImportService.process_batch_import(
             file_obj,
             mapping_rule,
@@ -579,15 +600,45 @@ def process_file(request):
         )
     except ValueError as ve:
         logger.info("Import validation rejected for user %s: %s", user_id, ve)
+        if session:
+            # A validation problem can be corrected in the mapping screen, so
+            # retain the source file and make the session resumable.
+            session.status = 'MAPPING'
+            session.error_code = 'IMPORT_VALIDATION_FAILED'
+            session.error_message = str(ve)
+            session.save(update_fields=['status', 'error_code', 'error_message', 'updated_at'])
         return Response({
             'status': 'REJECT',
-            'error': 'Dữ liệu import không hợp lệ.',
+            'error': f'Dữ liệu import chưa hợp lệ: {ve}',
             'code': 'IMPORT_VALIDATION_FAILED',
+            'sessionId': str(session.id) if session else None,
         }, status=status.HTTP_400_BAD_REQUEST)
+    except Exception:
+        logger.exception('Import processing failed for session %s', session.id if session else None)
+        if session:
+            # The service transaction has been rolled back at this point, so
+            # the active dataset is intact. A later upload of the same file is
+            # a deliberate retry, not an idempotent network replay.
+            session.status = 'FAILED'
+            session.error_code = 'IMPORT_PROCESSING_FAILED'
+            session.error_message = 'Không thể hoàn tất nhập dữ liệu. Bạn có thể tải lại tệp và thử lại.'
+            session.save(update_fields=['status', 'error_code', 'error_message', 'updated_at'])
+        return Response({
+            'error': 'Không thể hoàn tất nhập dữ liệu. Dữ liệu hiện tại chưa bị thay thế.',
+            'code': 'IMPORT_PROCESSING_FAILED',
+            'sessionId': str(session.id) if session else None,
+            'retryable': True,
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     finally:
         if storage_context:
             file_obj.close()
             storage_context.__exit__(None, None, None)
+
+    if session:
+        session.status = 'COMPLETED'
+        session.error_code = None
+        session.error_message = None
+        session.save(update_fields=['status', 'error_code', 'error_message', 'updated_at'])
 
     return Response({
         'status': res.get('status', 'DATA_READY'),

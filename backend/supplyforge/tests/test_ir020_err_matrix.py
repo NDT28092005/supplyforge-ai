@@ -1,4 +1,7 @@
 import io
+import json
+from unittest.mock import patch
+
 from rest_framework.test import APIClient
 from django.test import TestCase
 from django.utils import timezone
@@ -80,6 +83,98 @@ class ImportIdempotencyAndErrorMatrixTestCase(TestCase):
 
         # Verify only 1 IngestionSession was created for workspace
         self.assertEqual(IngestionSession.objects.filter(workspace=self.workspace).count(), 1)
+
+    @patch('supplyforge.views.ingestion.DynamicFileImportService.process_batch_import')
+    def test_sync_process_marks_session_completed_after_success(self, process_import):
+        """A completed synchronous import must not remain stuck in MAPPING."""
+        csv_bytes = (
+            b'order_id,sku,product_name,selling_price,quantity,order_date\n'
+            b'ORD-COMPLETE-01,SKU-COMPLETE-1,Completed Product,199000,1,2026-08-01\n'
+        )
+        uploaded = self.client.post(
+            '/api/v2/ingestion/upload',
+            {
+                'file': SimpleUploadedFile('completed.csv', csv_bytes, content_type='text/csv'),
+                'workspaceId': self.workspace.id,
+            },
+            format='multipart',
+            **self.auth,
+        )
+        self.assertEqual(uploaded.status_code, 200)
+        session_id = uploaded.json()['sessionId']
+        process_import.return_value = {
+            'status': 'DATA_READY',
+            'rows_received': 1,
+            'rows_valid': 1,
+            'rows_rejected': 0,
+        }
+
+        response = self.client.post(
+            '/api/v1/import/process',
+            {
+                'sessionId': session_id,
+                'sessionType': 'INITIAL',
+                'mappingRule': json.dumps({'itemSku': 'sku', 'orderDate': 'order_date', 'stock': 'quantity'}),
+            },
+            format='multipart',
+            **self.auth,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        session = IngestionSession.objects.get(id=session_id)
+        self.assertEqual(session.status, 'COMPLETED')
+        self.assertIsNone(session.error_code)
+
+    @patch('supplyforge.views.ingestion.DynamicFileImportService.process_batch_import')
+    def test_failed_process_allows_deliberate_reupload_of_same_file(self, process_import):
+        """A failed import must not trap a user behind the duplicate-file UI."""
+        csv_bytes = (
+            b'order_id,sku,product_name,selling_price,quantity,order_date\n'
+            b'ORD-RETRY-01,SKU-RETRY-1,Retry Product,199000,1,2026-08-01\n'
+        )
+        initial = self.client.post(
+            '/api/v2/ingestion/upload',
+            {
+                'file': SimpleUploadedFile('retry.csv', csv_bytes, content_type='text/csv'),
+                'workspaceId': self.workspace.id,
+            },
+            format='multipart',
+            **self.auth,
+        )
+        self.assertEqual(initial.status_code, 200)
+        first_session_id = initial.json()['sessionId']
+        process_import.side_effect = RuntimeError('simulated import failure')
+
+        failed = self.client.post(
+            '/api/v1/import/process',
+            {
+                'sessionId': first_session_id,
+                'sessionType': 'INITIAL',
+                'mappingRule': json.dumps({'itemSku': 'sku', 'orderDate': 'order_date', 'stock': 'quantity'}),
+            },
+            format='multipart',
+            **self.auth,
+        )
+
+        self.assertEqual(failed.status_code, 500)
+        self.assertEqual(failed.json()['code'], 'IMPORT_PROCESSING_FAILED')
+        first_session = IngestionSession.objects.get(id=first_session_id)
+        self.assertEqual(first_session.status, 'FAILED')
+        self.assertEqual(first_session.error_code, 'IMPORT_PROCESSING_FAILED')
+
+        retried_upload = self.client.post(
+            '/api/v2/ingestion/upload',
+            {
+                'file': SimpleUploadedFile('retry.csv', csv_bytes, content_type='text/csv'),
+                'workspaceId': self.workspace.id,
+            },
+            format='multipart',
+            **self.auth,
+        )
+
+        self.assertEqual(retried_upload.status_code, 200)
+        self.assertFalse(retried_upload.json().get('idempotent_retry', False))
+        self.assertNotEqual(retried_upload.json()['sessionId'], first_session_id)
 
     def test_clear_allows_reimporting_an_archived_identical_file(self):
         """A deliberate reset retires the old fingerprint, not the history."""

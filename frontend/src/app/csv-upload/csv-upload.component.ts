@@ -227,7 +227,7 @@ ORD-2026-005,WLT-MAN-HM,Ví da Nam Dáng Ngang Handmade,2,350000,180000,80,2026-
           this.ingestionState.setMappingData(mappingData);
         }
 
-        if (res.idempotent_retry) {
+        if (this.hasBlockingDuplicate()) {
           this.showIdempotentModal = true;
         }
       },
@@ -261,6 +261,15 @@ ORD-2026-005,WLT-MAN-HM,Ví da Nam Dáng Ngang Handmade,2,350000,180000,80,2026-
     return !!this.profileResult?.idempotent_retry;
   }
 
+  isResumableRetry(): boolean {
+    if (!this.isIdempotentRetry()) return false;
+    return ['PROFILED', 'MAPPING'].includes(this.profileResult?.status || '');
+  }
+
+  hasBlockingDuplicate(): boolean {
+    return this.isIdempotentRetry() && !this.isResumableRetry();
+  }
+
   openIdempotentModal(): void {
     this.showIdempotentModal = true;
   }
@@ -291,7 +300,7 @@ ORD-2026-005,WLT-MAN-HM,Ví da Nam Dáng Ngang Handmade,2,350000,180000,80,2026-
   }
 
   proceedMapping(): void {
-    if (this.isIdempotentRetry()) {
+    if (this.hasBlockingDuplicate()) {
       this.showIdempotentModal = true;
       return;
     }
