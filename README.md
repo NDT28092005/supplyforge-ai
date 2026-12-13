@@ -131,7 +131,9 @@ Mật khẩu: demo123
 Stack local chạy MySQL, Redis, backend và ba worker xử lý dữ liệu/ML/quyết
 định. Khi vừa khởi động, các worker cùng nạp thư viện phân tích nên máy 8 GB
 RAM có thể vẫn mở được demo nhưng dễ chậm hoặc thiếu bộ nhớ khi import file
-lớn. Không cần cài Node.js, Python, MySQL hay Redis trên máy host.
+lớn. Mặc định mỗi worker chỉ chạy 2 tiến trình để phù hợp laptop; máy mạnh có
+thể tăng `CELERY_WORKER_CONCURRENCY` trong `.env`. Không cần cài Node.js,
+Python, MySQL hay Redis trên máy host.
 
 Phần dưới đây chỉ dành cho trường hợp cần chạy Docker thủ công để chẩn đoán:
 

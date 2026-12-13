@@ -111,6 +111,7 @@ STORAGE_BACKEND=local
 GEMINI_ENABLED=false
 GOOGLE_OAUTH_ENABLED=false
 SUPPLYFORGE_LOCAL_MODE=true
+CELERY_WORKER_CONCURRENCY=2
 "@
     Write-TextFile $EnvFile $content
 }
@@ -175,6 +176,7 @@ function Prepare-Configuration {
         Set-EnvValue 'GEMINI_ENABLED' 'false' $EnvFile
         Set-EnvValue 'GOOGLE_OAUTH_ENABLED' 'false' $EnvFile
         Set-EnvValue 'SUPPLYFORGE_LOCAL_MODE' 'true' $EnvFile
+        Ensure-EnvValue 'CELERY_WORKER_CONCURRENCY' '2' $EnvFile
 
         if (Test-PlaceholderValue 'DJANGO_SECRET_KEY') {
             Set-EnvValue 'DJANGO_SECRET_KEY' (New-RandomHex) $EnvFile

@@ -165,9 +165,15 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    command: celery -A config worker -l info -Q data_worker,celery -n data_worker@%h
+    command: celery -A config worker -l info --concurrency=${CELERY_WORKER_CONCURRENCY:-2} -Q data_worker,celery -n data_worker@%h
     restart: unless-stopped
     stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d data_worker@$$HOSTNAME --timeout=5 2>/dev/null | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
     environment:
       APP_ENV: ${APP_ENV:-development}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
@@ -208,9 +214,15 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    command: celery -A config worker -l info -Q ml_worker,celery -n ml_worker@%h
+    command: celery -A config worker -l info --concurrency=${CELERY_WORKER_CONCURRENCY:-2} -Q ml_worker,celery -n ml_worker@%h
     restart: unless-stopped
     stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d ml_worker@$$HOSTNAME --timeout=5 2>/dev/null | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
     environment:
       APP_ENV: ${APP_ENV:-development}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
@@ -251,9 +263,15 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    command: celery -A config worker -l info -Q decision_worker,celery -n decision_worker@%h
+    command: celery -A config worker -l info --concurrency=${CELERY_WORKER_CONCURRENCY:-2} -Q decision_worker,celery -n decision_worker@%h
     restart: unless-stopped
     stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d decision_worker@$$HOSTNAME --timeout=5 2>/dev/null | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
     environment:
       APP_ENV: ${APP_ENV:-development}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}

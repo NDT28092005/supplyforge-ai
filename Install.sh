@@ -76,6 +76,7 @@ STORAGE_BACKEND=local
 GEMINI_ENABLED=false
 GOOGLE_OAUTH_ENABLED=false
 SUPPLYFORGE_LOCAL_MODE=true
+CELERY_WORKER_CONCURRENCY=2
 EOF
   chmod 600 "${ENV_FILE}"
 }
@@ -127,6 +128,7 @@ prepare_configuration() {
     set_env_value "GEMINI_ENABLED" "false" "${ENV_FILE}"
     set_env_value "GOOGLE_OAUTH_ENABLED" "false" "${ENV_FILE}"
     set_env_value "SUPPLYFORGE_LOCAL_MODE" "true" "${ENV_FILE}"
+    ensure_env_value "CELERY_WORKER_CONCURRENCY" "2" "${ENV_FILE}"
     if value_is_placeholder "DJANGO_SECRET_KEY"; then
       set_env_value "DJANGO_SECRET_KEY" "$(random_hex)" "${ENV_FILE}"
     fi
