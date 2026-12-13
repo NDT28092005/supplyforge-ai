@@ -61,6 +61,27 @@ Compose không tự seed tài khoản hoặc workspace mặc định.
 
 Yêu cầu máy cài đặt Docker và Docker Compose.
 
+### Cách đơn giản nhất: chạy một file
+
+Trên Linux/macOS hoặc WSL, sau khi tải mã nguồn về, chạy:
+
+```bash
+./Install.sh
+```
+
+File này tự tạo cấu hình local ở lần đầu, dựng toàn bộ Docker stack và mở
+`http://localhost:4200`. Không cần chạy `npm`, môi trường ảo Python hay
+`manage.py migrate` riêng lẻ.
+
+Khi đã có bản cập nhật trên GitHub, chỉ cần chạy:
+
+```bash
+./Install.sh update
+```
+
+`./Install.sh stop` dừng hệ thống nhưng giữ nguyên database; tuyệt đối không
+dùng `docker compose down -v` nếu không muốn xóa toàn bộ dữ liệu local.
+
 ```powershell
 # 1. Sao chép biến môi trường
 copy .env.example .env
