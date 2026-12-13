@@ -6,8 +6,8 @@
 }
 
 .sf-header {
-  background: rgba(249, 252, 251, .86);
-  border-bottom: 1px solid rgba(191, 211, 215, .68);
+  background: rgba(248, 251, 250, .9);
+  border-bottom: 1px solid rgba(199, 215, 218, .76);
   backdrop-filter: blur(18px);
   color: #0e1f2f;
 }
@@ -27,7 +27,7 @@
 .sf-header__inner {
   align-items: center;
   display: flex;
-  gap: 2rem;
+  gap: 1.5rem;
   justify-content: space-between;
   margin: 0 auto;
   max-width: 1400px;
@@ -82,10 +82,11 @@
 
 .sf-brand__copy small {
   color: #78909c;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: .5rem;
-  letter-spacing: .05em;
-  text-transform: uppercase;
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+  font-size: .56rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .sf-header__nav {
@@ -142,20 +143,34 @@
 
 .login-button {
   align-items: center;
-  background: #102d3d;
-  border-radius: .62rem;
+  background: #123b45;
+  border: 1px solid #123b45;
+  border-radius: .68rem;
+  box-shadow: 0 9px 18px -15px rgba(11, 59, 69, .92);
   color: #fff;
   display: inline-flex;
-  font-size: .68rem;
+  font-size: .72rem;
   font-weight: 800;
-  gap: .55rem;
-  padding: .72rem .82rem;
-  transition: background-color 160ms ease, transform 160ms ease;
+  gap: .5rem;
+  min-height: 2.55rem;
+  padding: .66rem .92rem;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
 .login-button:hover {
-  background: #1d5267;
+  background: #0e2f38;
+  border-color: #0e2f38;
+  box-shadow: 0 13px 22px -16px rgba(11, 59, 69, .95);
   transform: translateY(-1px);
+}
+
+.login-button__mark {
+  background: #9ee5d7;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(158, 229, 215, .13);
+  display: inline-block;
+  height: .42rem;
+  width: .42rem;
 }
 
 .workspace-button {
@@ -394,9 +409,9 @@
 
 .logout-button {
   color: #78909c;
-  font-size: .9rem;
-  padding: .35rem;
-  transform: rotate(90deg);
+  font-size: .58rem;
+  font-weight: 750;
+  padding: .35rem .2rem;
 }
 
 .logout-button:hover {
@@ -492,14 +507,14 @@
   .sf-brand__mark { height: 2.15rem; width: 2.15rem; }
   .sf-brand__copy strong { font-size: .82rem; }
   .login-button { gap: .32rem; }
-  .login-button span { display: none; }
+  .login-button__mark { display: none; }
 }
 
 /* Keep the public navigation human and legible without touching the app workspace. */
 .sf-header:not(.sf-header--app) {
   background: rgba(247, 247, 241, .92);
   border-bottom-color: rgba(190, 209, 201, .82);
-  font-family: 'Lexend', 'Be Vietnam Pro', sans-serif;
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif;
 }
 
 .sf-header:not(.sf-header--app) .sf-header__inner {
@@ -513,9 +528,10 @@
 }
 
 .sf-header:not(.sf-header--app) .sf-brand__copy small {
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', monospace;
-  font-size: .52rem;
-  letter-spacing: .02em;
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+  font-size: .56rem;
+  font-weight: 600;
+  letter-spacing: 0;
   text-transform: none;
 }
 
@@ -535,9 +551,9 @@
 
 .sf-header:not(.sf-header--app) .login-button {
   background: #123b45;
-  border-radius: .62rem;
+  border-radius: .68rem;
   font-size: .72rem;
-  padding: .76rem .92rem;
+  padding: .7rem .98rem;
 }
 
 .sf-header:not(.sf-header--app) .demo-button {

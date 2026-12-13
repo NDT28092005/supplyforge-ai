@@ -10,7 +10,7 @@
       </span>
     </button>
 
-    <nav class="sf-header__nav" aria-label="Điều hướng chính">
+    <nav *ngIf="!isAppRoute" class="sf-header__nav" aria-label="Điều hướng chính">
       <a routerLink="/" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }">Trang chủ</a>
       <a routerLink="/about" routerLinkActive="is-active">Giải pháp</a>
       <a routerLink="/services" routerLinkActive="is-active">Nền tảng</a>
@@ -60,8 +60,11 @@
       </div>
 
       <ng-container *ngIf="!user">
-        <button type="button" class="demo-button" (click)="onDemoLoginClick()">Trải nghiệm demo</button>
-        <button type="button" class="login-button" (click)="onLoginClick()">Đăng nhập <span aria-hidden="true">↗</span></button>
+        <button type="button" class="demo-button" (click)="onDemoLoginClick()">Xem bản demo</button>
+        <button type="button" class="login-button" (click)="onLoginClick()">
+          <span class="login-button__mark" aria-hidden="true"></span>
+          <span>Đăng nhập</span>
+        </button>
       </ng-container>
 
       <ng-container *ngIf="user">
@@ -71,11 +74,11 @@
             <strong>{{ user.name || user.email || 'Chủ cửa hàng' }}</strong>
             <small>{{ user.role || 'Quản trị viên' }}</small>
           </span>
-          <button type="button" class="logout-button" (click)="onLogoutClick()" title="Đăng xuất" aria-label="Đăng xuất">↗</button>
+          <button type="button" class="logout-button" (click)="onLogoutClick()" title="Đăng xuất" aria-label="Đăng xuất">Thoát</button>
         </div>
       </ng-container>
 
-      <button type="button" class="mobile-menu-button" (click)="toggleMobileMenu()" [attr.aria-expanded]="isMobileMenuOpen"
+      <button *ngIf="!isAppRoute" type="button" class="mobile-menu-button" (click)="toggleMobileMenu()" [attr.aria-expanded]="isMobileMenuOpen"
         aria-label="Mở menu">
         <span></span><span></span>
       </button>
@@ -88,7 +91,7 @@
       <a routerLink="/about" routerLinkActive="is-active" (click)="closeMobileMenu()">Giải pháp</a>
       <a routerLink="/services" routerLinkActive="is-active" (click)="closeMobileMenu()">Nền tảng</a>
       <button *ngIf="canOpenWorkspace" type="button" (click)="openWorkspace()">Trở lại bảng điều hành</button>
-      <button *ngIf="!user" type="button" (click)="onLoginClick()">Đăng nhập <span aria-hidden="true">↗</span></button>
+      <button *ngIf="!user" type="button" (click)="onLoginClick()">Đăng nhập</button>
     </nav>
   </div>
 </header>
