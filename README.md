@@ -70,7 +70,7 @@ docker compose up --build
 ```
 
 Sau khi các container khởi động hoàn tất, bạn có thể truy cập hệ thống tại:
-- **Frontend SPA**: `http://localhost:3000`
+- **Frontend SPA**: `http://localhost:4200`
 - **Backend API status (Ping)**: `http://localhost:8080/api/v1/ping`
 - **Liveness Probe**: `http://localhost:8080/health/live`
 - **Readiness Probe**: `http://localhost:8080/health/ready`
@@ -201,4 +201,4 @@ allocation; tùy chọn này làm benchmark chậm hơn.
    ```bash
    python -m http.server 3000
    ```
-4. Truy cập địa chỉ `http://localhost:3000` để trải nghiệm hệ thống.
+4. Truy cập địa chỉ `http://localhost:4200` để trải nghiệm hệ thống.
