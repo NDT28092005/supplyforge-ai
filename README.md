@@ -82,6 +82,20 @@ Khi đã có bản cập nhật trên GitHub, chỉ cần chạy:
 `./Install.sh stop` dừng hệ thống nhưng giữ nguyên database; tuyệt đối không
 dùng `docker compose down -v` nếu không muốn xóa toàn bộ dữ liệu local.
 
+Trên Windows, chỉ cần mở Docker Desktop, sau đó nhấp đúp
+`Install.bat` trong thư mục dự án. File này tự chạy toàn bộ stack và mở ứng
+dụng. Nếu muốn chạy từ PowerShell:
+
+```powershell
+PowerShell -ExecutionPolicy Bypass -File .\Install.ps1
+```
+
+Lần sau, chạy `Install.bat update` (hoặc `./Install.ps1 update`) để tải code
+mới rồi tự build/chạy lại Docker. `Install.bat stop` dừng hệ thống nhưng vẫn
+giữ toàn bộ dữ liệu. Docker Desktop là yêu cầu duy nhất trên Windows.
+
+Phần dưới đây chỉ dành cho trường hợp cần chạy Docker thủ công để chẩn đoán:
+
 ```powershell
 # 1. Sao chép biến môi trường
 copy .env.example .env
