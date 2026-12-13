@@ -1,601 +1,137 @@
-<div sfPageMotion class="operations-page max-w-5xl mx-auto w-full px-4 py-6 space-y-6 font-sans">
-
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <!-- 1. HEADER HERO BANNER                                               -->
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <header data-motion="header" class="upload-hero bg-white border border-slate-200/90 rounded-3xl shadow-xs overflow-hidden relative group">
-    <!-- Top Gradient Accent Bar -->
-    <div class="h-1.5 bg-gradient-to-r from-indigo-500 via-purple-500 via-pink-500 to-indigo-600"></div>
-
-    <div class="p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-      <div class="space-y-2 max-w-2xl">
-        <div class="flex items-center gap-2.5">
-          <span
-            class="px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-2xs">
-            Bước 1 / 4 · Tải tệp dữ liệu
-          </span>
-          <span class="text-xs text-slate-400 font-bold">|</span>
-          <span class="text-xs text-slate-500 font-semibold flex items-center gap-1">
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Sẵn sàng kiểm tra
-          </span>
-        </div>
-
-        <h1 id="upload-heading" class="font-sans font-black text-2xl sm:text-3xl text-slate-900 tracking-tight">
-          Nạp dữ liệu bán hàng &amp; kho hàng
-        </h1>
-
-        <p class="text-slate-600 text-xs sm:text-sm font-medium leading-relaxed">
-          Tải lên tệp CSV lịch sử giao dịch. Hệ thống sẽ kiểm tra cấu trúc, nhận diện mã SKU và xác định phạm vi thời gian có thể phân tích.
-        </p>
+<main sfPageMotion class="sf-flow-page" aria-labelledby="upload-heading">
+  <header class="flow-hero">
+    <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
+      <div>
+        <p class="flow-hero__eyebrow"><i></i>Bước 1 trong quy trình nạp dữ liệu</p>
+        <h1 id="upload-heading" class="flow-title">Nạp dữ liệu bán hàng và tồn kho</h1>
+        <p class="flow-description">Tải một tệp CSV để hệ thống kiểm tra cấu trúc, tìm mã SKU và xác định khoảng thời gian có thể phân tích.</p>
       </div>
-
-      <!-- Segmented Mode Control Card -->
-      <div
-        class="bg-slate-100/80 p-1.5 rounded-2xl shrink-0 border border-slate-200/70 space-y-1 sm:space-y-0 flex flex-col sm:flex-row gap-1">
-        <!-- Option 1: Initial Import -->
-        <button type="button" (click)="setSessionType('INITIAL')"
-          [class.bg-white]="sessionType === 'INITIAL'" [class.text-indigo-700]="sessionType === 'INITIAL'"
-          [class.shadow-sm]="sessionType === 'INITIAL'" [class.border-indigo-200]="sessionType === 'INITIAL'"
-          [class.text-slate-600]="sessionType !== 'INITIAL'"
-          class="px-4 py-3 rounded-xl text-xs font-bold transition-all text-left flex items-start gap-2.5 cursor-pointer border border-transparent">
-          <div class="w-4 h-4 rounded-full border-2 border-indigo-600 flex items-center justify-center shrink-0 mt-0.5"
-            [class.border-indigo-600]="sessionType === 'INITIAL'" [class.border-slate-300]="sessionType !== 'INITIAL'">
-            <div *ngIf="sessionType === 'INITIAL'" class="w-2 h-2 rounded-full bg-indigo-600"></div>
-          </div>
-          <div>
-            <div class="font-bold">Thiết lập bộ dữ liệu</div>
-            <div class="text-[10px] text-slate-500 font-normal">Thay thế bộ dữ liệu hiện hành</div>
-          </div>
+      <div class="flex rounded-xl border border-slate-200 bg-white p-1 gap-1 shrink-0" role="group" aria-label="Chọn kiểu nạp dữ liệu">
+        <button type="button" (click)="setSessionType('INITIAL')" class="text-left rounded-lg px-3 py-2 text-xs transition-colors" [ngClass]="sessionType === 'INITIAL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'">
+          <span class="block font-bold">Thiết lập mới</span><span class="block text-[10px] mt-0.5 opacity-75">Thay bộ dữ liệu hiện hành</span>
         </button>
-
-        <!-- Option 2: Incremental Import -->
-        <button type="button" (click)="setSessionType('INCREMENTAL')"
-          [class.bg-white]="sessionType === 'INCREMENTAL'" [class.text-indigo-700]="sessionType === 'INCREMENTAL'"
-          [class.shadow-sm]="sessionType === 'INCREMENTAL'" [class.border-indigo-200]="sessionType === 'INCREMENTAL'"
-          [class.text-slate-600]="sessionType !== 'INCREMENTAL'"
-          class="px-4 py-3 rounded-xl text-xs font-bold transition-all text-left flex items-start gap-2.5 cursor-pointer border border-transparent">
-          <div class="w-4 h-4 rounded-full border-2 border-indigo-600 flex items-center justify-center shrink-0 mt-0.5"
-            [class.border-indigo-600]="sessionType === 'INCREMENTAL'"
-            [class.border-slate-300]="sessionType !== 'INCREMENTAL'">
-            <div *ngIf="sessionType === 'INCREMENTAL'" class="w-2 h-2 rounded-full bg-indigo-600"></div>
-          </div>
-          <div>
-            <div class="font-bold">Bổ sung dữ liệu</div>
-            <div class="text-[10px] text-slate-500 font-normal">Đối soát và hợp nhất với dữ liệu hiện có</div>
-          </div>
+        <button type="button" (click)="setSessionType('INCREMENTAL')" class="text-left rounded-lg px-3 py-2 text-xs transition-colors" [ngClass]="sessionType === 'INCREMENTAL' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'">
+          <span class="block font-bold">Bổ sung dữ liệu</span><span class="block text-[10px] mt-0.5 opacity-75">Gộp với dữ liệu hiện có</span>
         </button>
       </div>
     </div>
+    <p class="flow-hero__aside">Chỉ nhận tệp CSV, tối đa 500 MB. Tệp được kiểm tra trước khi bất kỳ dữ liệu vận hành nào bị thay đổi.</p>
   </header>
 
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <!-- 2. HIGH-END DROPZONE AREA (IDLE STATE)                             -->
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div *ngIf="uploadStatus === 'idle'" class="space-y-4">
-    <div data-motion="priority" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)" [ngClass]="{
-        'border-indigo-500 bg-indigo-50/50 scale-[1.005] shadow-lg': isDragging,
-        'border-slate-300/90 bg-white hover:border-indigo-400 hover:bg-slate-50/60 shadow-xs': !isDragging
-      }"
-      class="border-2 border-dashed rounded-3xl p-8 sm:p-12 text-center transition-all cursor-pointer group relative overflow-hidden">
-
-      <!-- Hidden File Input -->
-      <input type="file" accept=".csv" (change)="onFileChange($event)"
-        class="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-20">
-
-      <div class="space-y-6 relative z-10 pointer-events-none">
-
-        <!-- Professional & Sleek Upload Icon Container -->
-        <div class="relative mx-auto w-16 h-16">
-          <div class="absolute -inset-1 rounded-2xl bg-indigo-500/10 opacity-0 blur-md transition-opacity duration-300 group-hover:opacity-100"></div>
-          <div class="relative w-16 h-16 rounded-2xl bg-indigo-50/80 border border-indigo-100 text-indigo-600 flex items-center justify-center transition-all duration-300 group-hover:scale-105 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 group-hover:shadow-lg group-hover:shadow-indigo-500/25">
-            <svg class="w-8 h-8 transition-transform duration-300 group-hover:-translate-y-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
-            </svg>
-          </div>
+  <section *ngIf="uploadStatus === 'idle'" class="mt-4 space-y-4">
+    <div data-motion="priority" class="flow-panel text-center relative overflow-hidden border-2 border-dashed transition-colors" [ngClass]="isDragging ? 'border-blue-500 bg-blue-50/60' : 'border-slate-300 hover:border-blue-400'"
+      (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
+      <input type="file" accept=".csv" (change)="onFileChange($event)" class="absolute inset-0 opacity-0 cursor-pointer z-10" aria-label="Chọn tệp CSV">
+      <div class="pointer-events-none py-8 sm:py-12">
+        <div class="mx-auto mb-5 h-14 w-14 rounded-2xl bg-blue-50 border border-blue-100 text-blue-700 flex items-center justify-center">
+          <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-8-4-4m0 0L8 8m4-4v12" /></svg>
         </div>
-
-        <!-- Main Prominent Text Callout -->
-        <div class="space-y-2">
-          <h2 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
-            Kéo và thả tệp CSV vào đây
-          </h2>
-          <p class="text-xs sm:text-sm text-slate-600 font-medium max-w-md mx-auto">
-            hoặc <span class="text-indigo-600 font-bold underline underline-offset-2">chọn tệp từ thiết bị</span>
-          </p>
-          <div class="text-[11px] text-slate-400 font-mono font-semibold pt-1">
-            Hỗ trợ định dạng chuẩn UTF-8 / CSV (Tối đa 500 MB / 5.000.000 dòng)
-          </div>
-        </div>
-
-        <!-- Supported Platforms Badges Bar -->
-        <div class="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs font-bold">
-          <span
-            class="px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 text-orange-700 flex items-center gap-1.5 shadow-2xs">
-            <span class="w-2 h-2 rounded-full bg-orange-500"></span> Shopee
-          </span>
-          <span
-            class="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center gap-1.5 shadow-2xs">
-            <span class="w-2 h-2 rounded-full bg-blue-500"></span> Lazada
-          </span>
-          <span
-            class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5 shadow-2xs">
-            <span class="w-2 h-2 rounded-full bg-pink-500"></span> TikTok Shop
-          </span>
-          <span
-            class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center gap-1.5 shadow-2xs">
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Haravan
-          </span>
-          <span
-            class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center gap-1.5 shadow-2xs">
-            <span class="w-2 h-2 rounded-full bg-amber-500"></span> KiotViet
-          </span>
-          <span
-            class="px-3 py-1.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-700 flex items-center gap-1.5 shadow-2xs">
-            <span class="w-2 h-2 rounded-full bg-purple-500"></span> Nguồn CSV khác
-          </span>
-        </div>
-
+        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">Kéo tệp CSV vào đây</h2>
+        <p class="mt-2 text-sm text-slate-600">hoặc chọn tệp từ thiết bị để bắt đầu kiểm tra</p>
+        <p class="mt-4 text-xs text-slate-500 font-medium">UTF-8 được khuyến nghị · tối đa 500 MB · tệp lớn được quét theo luồng</p>
       </div>
     </div>
 
-    <!-- Toolbar: Quick Template Download & Column Structure Helper -->
-    <div
-      class="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
-      <div class="flex items-center gap-2 text-xs font-bold text-slate-700">
-        <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-        </svg>
-        <span>Cần tệp mẫu theo cấu trúc chuẩn?</span>
-      </div>
-
-      <div class="flex items-center gap-3 shrink-0">
-        <!-- Sample Download Button -->
-        <button type="button" (click)="downloadSampleCsv()"
-          class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-indigo-700 font-bold text-xs transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5 cursor-pointer">
-          <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-          </svg>
-          <span>Tải tệp CSV mẫu (.csv)</span>
-        </button>
-
-        <!-- Toggle Format Guide Button -->
-        <button type="button" (click)="toggleFormatGuide()"
-          class="px-3.5 py-2 rounded-xl bg-slate-200/70 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer">
-          <span>{{ showFormatGuide ? 'Ẩn cấu trúc cột' : 'Xem cấu trúc cột' }}</span>
-          <svg class="w-3.5 h-3.5 transition-transform" [class.rotate-180]="showFormatGuide" fill="none"
-            stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-          </svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- Collapsible Format Guide Table Card -->
-    <div *ngIf="showFormatGuide"
-      class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xs animate-fade-in">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+    <article class="flow-panel">
+      <div class="flow-panel__header">
         <div>
-          <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Cấu trúc cột được khuyến nghị trong tệp
-            CSV</h3>
-          <p class="text-[11px] text-slate-500 font-medium">Hệ thống AI sẽ tự động ánh xạ các tên cột của bạn (Ví dụ:
-            "SKU", "Mã SP", "Mã hàng" đều được chấp nhận)</p>
+          <h2 class="flow-panel__title">Bắt đầu với đúng cấu trúc</h2>
+          <p class="flow-panel__copy">Hệ thống nhận diện nhiều cách đặt tên cột. Tệp mẫu giúp bạn kiểm tra nhanh nếu đây là lần đầu nhập dữ liệu.</p>
         </div>
-        <span
-          class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[10px] font-bold">
-          8 Cột khuyến nghị
-        </span>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" (click)="downloadSampleCsv()" class="flow-button flow-button--quiet">Tải tệp mẫu</button>
+          <button type="button" (click)="toggleFormatGuide()" class="flow-button flow-button--quiet">{{ showFormatGuide ? 'Ẩn cấu trúc cột' : 'Xem cấu trúc cột' }}</button>
+        </div>
       </div>
-
-      <div class="overflow-x-auto rounded-xl border border-slate-200/80">
-        <table class="w-full text-xs text-left">
-          <thead class="bg-slate-50 text-slate-700 font-bold uppercase text-[10px]">
-            <tr>
-              <th class="px-3 py-2.5">Tên Cột Mẫu</th>
-              <th class="px-3 py-2.5">Ý Nghĩa</th>
-              <th class="px-3 py-2.5">Kiểu Dữ Liệu</th>
-              <th class="px-3 py-2.5">Mức Độ Bắt Buộc</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 font-sans">
-            <tr>
-              <td class="px-3 py-2 font-mono font-bold text-indigo-700">order_id</td>
-              <td class="px-3 py-2 text-slate-800">Mã đơn hàng / Mã giao dịch</td>
-              <td class="px-3 py-2 font-mono text-slate-500">Chuỗi ký tự</td>
-              <td class="px-3 py-2"><span
-                  class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Khuyến nghị</span>
-              </td>
-            </tr>
-            <tr>
-              <td class="px-3 py-2 font-mono font-bold text-indigo-700">item_sku</td>
-              <td class="px-3 py-2 text-slate-800">Mã SKU sản phẩm (Định danh sản phẩm)</td>
-              <td class="px-3 py-2 font-mono text-slate-500">Chuỗi ký tự</td>
-              <td class="px-3 py-2"><span
-                  class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">Bắt buộc</span></td>
-            </tr>
-            <tr>
-              <td class="px-3 py-2 font-mono font-bold text-indigo-700">product_name</td>
-              <td class="px-3 py-2 text-slate-800">Tên sản phẩm</td>
-              <td class="px-3 py-2 font-mono text-slate-500">Chuỗi ký tự</td>
-              <td class="px-3 py-2"><span
-                  class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Khuyến nghị</span>
-              </td>
-            </tr>
-            <tr>
-              <td class="px-3 py-2 font-mono font-bold text-indigo-700">quantity</td>
-              <td class="px-3 py-2 text-slate-800">Số lượng bán trong đơn</td>
-              <td class="px-3 py-2 font-mono text-slate-500">Số nguyên (&gt;0)</td>
-              <td class="px-3 py-2"><span
-                  class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">Bắt buộc</span></td>
-            </tr>
-            <tr>
-              <td class="px-3 py-2 font-mono font-bold text-indigo-700">price</td>
-              <td class="px-3 py-2 text-slate-800">Giá bán lẻ niêm yết (VNĐ)</td>
-              <td class="px-3 py-2 font-mono text-slate-500">Số tiền</td>
-              <td class="px-3 py-2"><span
-                  class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Khuyến nghị</span>
-              </td>
-            </tr>
-            <tr>
-              <td class="px-3 py-2 font-mono font-bold text-indigo-700">cost</td>
-              <td class="px-3 py-2 text-slate-800">Giá vốn nhập kho (VNĐ)</td>
-              <td class="px-3 py-2 font-mono text-slate-500">Số tiền</td>
-              <td class="px-3 py-2"><span
-                  class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">Cần cho tính vốn</span>
-              </td>
-            </tr>
-            <tr>
-              <td class="px-3 py-2 font-mono font-bold text-indigo-700">stock</td>
-              <td class="px-3 py-2 text-slate-800">Số lượng đơn vị tồn kho hiện tại</td>
-              <td class="px-3 py-2 font-mono text-slate-500">Số nguyên</td>
-              <td class="px-3 py-2"><span
-                  class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Khuyến nghị</span>
-              </td>
-            </tr>
-            <tr>
-              <td class="px-3 py-2 font-mono font-bold text-indigo-700">order_date</td>
-              <td class="px-3 py-2 text-slate-800">Ngày tạo đơn / Ngày bán (YYYY-MM-DD)</td>
-              <td class="px-3 py-2 font-mono text-slate-500">Ngày tháng</td>
-              <td class="px-3 py-2"><span
-                  class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">Bắt buộc</span></td>
-            </tr>
+      <div *ngIf="showFormatGuide" class="flow-table-wrap">
+        <table class="flow-table">
+          <thead><tr><th>Cột gợi ý</th><th>Ý nghĩa</th><th>Ưu tiên</th></tr></thead>
+          <tbody>
+            <tr><td class="font-bold text-blue-700">item_sku</td><td>Mã SKU hoặc mã sản phẩm</td><td><span class="flow-badge flow-badge--red">Bắt buộc</span></td></tr>
+            <tr><td class="font-bold text-blue-700">order_date</td><td>Ngày giao dịch hoặc ngày bán</td><td><span class="flow-badge flow-badge--red">Bắt buộc</span></td></tr>
+            <tr><td class="font-bold text-blue-700">quantity</td><td>Số lượng bán ra hoặc tồn kho</td><td><span class="flow-badge flow-badge--red">Bắt buộc</span></td></tr>
+            <tr><td class="font-bold text-blue-700">product_name, price, cost, stock</td><td>Thông tin giúp mô tả và định giá rủi ro chính xác hơn</td><td><span class="flow-badge flow-badge--blue">Khuyến nghị</span></td></tr>
           </tbody>
         </table>
       </div>
+    </article>
+  </section>
+
+  <section *ngIf="uploadStatus === 'uploading'" class="flow-panel mt-4 text-center" aria-live="polite">
+    <div class="mx-auto mb-4 h-11 w-11 rounded-full border-4 border-blue-100 border-t-blue-600 animate-spin"></div>
+    <p class="flow-panel__title">{{ uploadStage }}</p>
+    <p class="flow-panel__copy mt-2 truncate max-w-xl mx-auto" [title]="selectedFile?.name">{{ selectedFile?.name }} · {{ selectedFile?.size | number }} bytes</p>
+    <div class="mt-6 max-w-2xl mx-auto">
+      <div class="flex justify-between gap-3 text-xs mb-2"><span class="text-slate-500">Đang nhận phản hồi từ máy chủ</span><strong class="font-mono text-blue-700">{{ uploadProgress }}%</strong></div>
+      <div class="flow-progressbar"><span [style.width.%]="uploadProgress"></span></div>
     </div>
+  </section>
 
-  </div>
+  <section *ngIf="uploadStatus === 'error'" class="flow-alert flow-alert--error mt-4" role="alert">
+    <svg class="flow-alert__icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 3h.01M5.1 19h13.8c1.5 0 2.4-1.6 1.65-2.9L13.65 4.3c-.75-1.3-2.55-1.3-3.3 0L3.45 16.1C2.7 17.4 3.6 19 5.1 19Z" /></svg>
+    <div class="flex-1"><p class="flow-alert__title">Tệp chưa thể được đọc</p><p class="flow-alert__copy">{{ errorMessage }}</p></div>
+    <button type="button" (click)="resetUpload()" class="flow-button flow-button--danger">Chọn tệp khác</button>
+  </section>
 
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <!-- 3. UPLOADING & PROFILING STATE                                     -->
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div *ngIf="uploadStatus === 'uploading'"
-    class="bg-white border border-slate-200/90 rounded-3xl p-10 text-center space-y-6 shadow-xs animate-fade-in">
-    <div class="relative w-16 h-16 mx-auto">
-      <div class="absolute inset-0 rounded-full bg-indigo-500/20 animate-ping"></div>
-      <div
-        class="relative w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
-        <svg class="w-8 h-8 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
-          </path>
-        </svg>
-      </div>
-    </div>
-
-    <div class="space-y-1">
-      <h3 class="text-lg font-bold text-slate-900">{{ uploadStage }}</h3>
-      <p class="text-xs text-slate-500 font-mono">Tệp: <strong class="text-slate-800">{{ selectedFile?.name }}</strong>
-        ({{ selectedFile?.size | number }} bytes)</p>
-    </div>
-
-    <!-- Animated Granular Progress Bar -->
-    <div class="max-w-md mx-auto space-y-2">
-      <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200/80 p-0.5">
-        <div
-          class="bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-600 h-full rounded-full transition-all duration-300"
-          [style.width.%]="uploadProgress"></div>
-      </div>
-      <div class="flex items-center justify-between text-xs font-mono">
-        <span class="text-slate-500 font-semibold">Tiến độ phản hồi từ phiên nạp dữ liệu</span>
-        <span class="text-indigo-600 font-bold">{{ uploadProgress }}%</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <!-- 4. ERROR STATE                                                      -->
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div *ngIf="uploadStatus === 'error'"
-    class="bg-rose-50/80 border border-rose-200 rounded-3xl p-8 space-y-4 text-center shadow-xs animate-fade-in">
-    <div
-      class="w-14 h-14 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto font-bold shadow-2xs">
-      <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-          d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
-        </path>
-      </svg>
-    </div>
-    <div class="space-y-1 max-w-md mx-auto">
-      <h3 class="text-base font-bold text-rose-900">Không thể đọc hoặc phân tích tệp CSV</h3>
-      <p class="text-xs text-rose-700 font-medium leading-relaxed">{{ errorMessage }}</p>
-    </div>
-    <button (click)="resetUpload()"
-      class="px-5 py-2.5 rounded-xl bg-white border border-rose-300 text-xs text-rose-800 font-bold hover:bg-rose-100/50 transition-all cursor-pointer shadow-xs">
-      Thử chọn tệp CSV khác
-    </button>
-  </div>
-
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <!-- 5. PROFILED RESULTS & QUALITY BANNER                                -->
-  <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <div *ngIf="uploadStatus === 'profiled' && profileResult" class="space-y-6 animate-fade-in">
-
-    <!-- Validation Summary Card -->
-    <div *ngIf="profileResult.profile.validation"
-      class="bg-white border border-slate-200/90 rounded-3xl p-6 space-y-5 shadow-xs">
-
-      <!-- Status Bar -->
-      <div
-        class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-        <div class="flex items-center gap-3 flex-wrap">
-          <span [ngClass]="{
-              'bg-emerald-50 text-emerald-800 border-emerald-300': profileResult.profile.validation.status === 'VALIDATED',
-              'bg-amber-50 text-amber-800 border-amber-300': profileResult.profile.validation.status === 'WARNING',
-              'bg-rose-50 text-rose-800 border-rose-300': profileResult.profile.validation.status === 'REJECT'
-            }" class="text-xs font-bold px-3.5 py-1.5 rounded-full border shadow-2xs flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full" [ngClass]="{
-              'bg-emerald-500': profileResult.profile.validation.status === 'VALIDATED',
-              'bg-amber-500': profileResult.profile.validation.status === 'WARNING',
-              'bg-rose-500': profileResult.profile.validation.status === 'REJECT'
-            }"></span>
-            Kiểm tra cấu trúc CSV: {{ profileResult.profile.validation.status === 'VALIDATED' ? 'HỢP LỆ' :
-            profileResult.profile.validation.status }}
-          </span>
-
-          <span class="text-xs font-mono text-slate-500 font-semibold">
-            Encoding: <strong class="text-slate-800 uppercase">{{ profileResult.profile.validation.encoding }}</strong>
-            ·
-            Phân cách: <strong class="text-slate-800 font-mono">'{{ profileResult.profile.validation.delimiter
-              }}'</strong>
-          </span>
-        </div>
-
-        <div class="text-xs text-slate-500 font-medium">
-          Dòng hợp lệ: <strong class="text-emerald-700 font-mono text-sm font-black">{{
-            profileResult.profile.validation.validRowsCount | number }}</strong> / {{
-          profileResult.profile.validation.totalRows | number }} dòng
-        </div>
-      </div>
-
-      <!-- Warnings Banner -->
-      <div *ngIf="profileResult.profile.validation.warnings && profileResult.profile.validation.warnings.length > 0"
-        class="space-y-2">
-        <div *ngFor="let warn of profileResult.profile.validation.warnings"
-          class="flex items-start gap-2 bg-amber-50/80 border border-amber-200 text-amber-900 p-3.5 rounded-2xl text-xs font-medium">
-          <span class="font-bold text-amber-600 shrink-0">⚠️ Cảnh báo:</span>
-          <span>{{ warn }}</span>
-        </div>
-      </div>
-
-      <!-- Corrupted Rows Table (IR-009/IR-010) -->
-      <div
-        *ngIf="profileResult.profile.validation.corruptedRows && profileResult.profile.validation.corruptedRows.length > 0"
-        class="space-y-3 pt-1">
-        <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-          Chi tiết các dòng bị lỗi cấu trúc (Corrupted Rows):
-        </h4>
-        <div class="overflow-x-auto rounded-2xl border border-rose-200/80 bg-rose-50/40">
-          <table class="w-full text-xs text-left text-slate-700">
-            <thead class="bg-rose-100/70 text-rose-950 font-bold uppercase text-[10px]">
-              <tr>
-                <th class="px-3.5 py-2.5">Dòng số</th>
-                <th class="px-3.5 py-2.5">Lý do lỗi</th>
-                <th class="px-3.5 py-2.5">Nội dung dòng (Raw Preview)</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-rose-100 font-sans">
-              <tr *ngFor="let row of profileResult.profile.validation.corruptedRows">
-                <td class="px-3.5 py-2 font-mono font-bold text-rose-800">#{{ row.line_number }}</td>
-                <td class="px-3.5 py-2 text-rose-700 font-medium">{{ row.reason }}</td>
-                <td class="px-3.5 py-2 font-mono text-slate-600 truncate max-w-xs" [title]="row.raw_content">{{
-                  row.raw_content }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- File Info & Primary Proceed Action Card -->
-    <div [ngClass]="{
-        'bg-amber-50/90 border-amber-300 shadow-sm': hasBlockingDuplicate(),
-        'bg-indigo-50/80 border-indigo-200 shadow-2xs': isResumableRetry(),
-        'bg-emerald-50/80 border-emerald-200 shadow-2xs': !hasBlockingDuplicate() && !isResumableRetry()
-      }"
-      class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-3xl border transition-all">
-      <div class="flex items-center gap-3.5">
-        <div [ngClass]="{
-            'bg-amber-100 text-amber-800 border-amber-300': hasBlockingDuplicate(),
-            'bg-indigo-100 text-indigo-700 border-indigo-300': isResumableRetry(),
-            'bg-emerald-100 text-emerald-700': !hasBlockingDuplicate() && !isResumableRetry()
-          }" class="w-11 h-11 rounded-2xl border flex items-center justify-center font-bold text-lg shadow-2xs">
-          {{ hasBlockingDuplicate() ? '⚠️' : (isResumableRetry() ? '↻' : '✓') }}
-        </div>
+  <section *ngIf="uploadStatus === 'profiled' && profileResult" class="mt-4 space-y-4">
+    <article *ngIf="profileResult.profile.validation" class="flow-panel">
+      <div class="flow-panel__header">
         <div>
-          <div class="flex items-center gap-2">
-            <h3 class="text-sm sm:text-base font-bold text-slate-900">{{ profileResult.file.originalFilename }}</h3>
-
-
-          </div>
-          <span class="text-xs text-slate-600 font-medium">
-            Trạng thái:
-            <span *ngIf="!hasBlockingDuplicate() && !isResumableRetry()" class="text-emerald-700 font-bold">Đã phân tích cấu trúc thành
-              công</span>
-            <span *ngIf="isResumableRetry()" class="text-indigo-700 font-bold">Tìm thấy phiên chưa hoàn tất — có thể tiếp tục</span>
-            <span *ngIf="hasBlockingDuplicate()" class="text-amber-800 font-bold">Tệp này đã được nhập hoặc đang xử lý</span>
-          </span>
+          <h2 class="flow-panel__title">Kết quả kiểm tra cấu trúc</h2>
+          <p class="flow-panel__copy">{{ profileResult.profile.validation.validRowsCount | number }} / {{ profileResult.profile.validation.totalRows | number }} dòng có thể tiếp tục xử lý.</p>
         </div>
-      </div>
-
-      <div class="flex items-center gap-3 shrink-0 flex-wrap">
-        <button *ngIf="hasBlockingDuplicate()" (click)="openIdempotentModal()"
-          class="px-3.5 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs hover:bg-amber-200 transition-all flex items-center gap-1.5 cursor-pointer">
-          <span>⚠️ Xem thông báo trùng tệp</span>
-        </button>
-
-        <button (click)="resetUpload()"
-          class="px-4 py-2.5 rounded-xl text-xs text-slate-600 hover:text-slate-900 transition-colors font-bold cursor-pointer border border-transparent hover:border-slate-200">
-          Chọn tệp khác
-        </button>
-
-        <button (click)="proceedMapping()" [disabled]="hasBlockingDuplicate()" [ngClass]="{
-                  'opacity-50 cursor-not-allowed bg-slate-400': hasBlockingDuplicate(),
-                  'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer active:scale-95 shadow-md': !hasBlockingDuplicate()
-                }" class="px-5 py-3 rounded-2xl font-bold text-xs transition-all flex items-center gap-2"
-          [title]="hasBlockingDuplicate() ? 'Tệp này đã được nhập hoặc đang được xử lý. Vui lòng chọn tệp khác.' : 'Tiếp tục sang bước Xác nhận cột'">
-          <span>{{ isResumableRetry() ? 'Tiếp tục phiên đang dở →' : 'Tiếp tục sang Xác nhận cột →' }}</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- 4 KPI Summary Cards Grid -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <!-- Card 1: Total Rows -->
-      <article class="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-1 shadow-xs">
-        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Tổng số dòng</span>
-        <p class="text-2xl font-black text-slate-900 font-mono tracking-tight">{{ profileResult.profile.totalRows |
-          number }}</p>
-        <p class="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-          <span>✓</span> Đã quét hoàn tất
-        </p>
-      </article>
-
-      <!-- Card 2: Total Columns -->
-      <article class="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-1 shadow-xs">
-        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Số cột dữ liệu</span>
-        <p class="text-2xl font-black text-slate-900 font-mono tracking-tight">{{ profileResult.profile.totalColumns }}
-        </p>
-        <p class="text-[11px] text-slate-500 font-medium">Cột tiêu đề tự động</p>
-      </article>
-
-      <!-- Card 3: Date Range -->
-      <article class="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-1 shadow-xs">
-        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Khoảng thời gian</span>
-        <p class="text-xs font-bold text-slate-900 font-mono truncate"
-          [title]="(profileResult.profile.dateRange.start || 'N/A') + ' → ' + (profileResult.profile.dateRange.end || 'N/A')">
-          {{ profileResult.profile.dateRange.start || 'N/A' }} → {{ profileResult.profile.dateRange.end || 'N/A' }}
-        </p>
-        <p class="text-[11px] text-indigo-600 font-medium">
-          {{ profileResult.profile.dateRange.spanDays ? profileResult.profile.dateRange.spanDays + ' ngày bán hàng' :
-          'Cột ngày khả dụng' }}
-        </p>
-      </article>
-
-      <!-- Card 4: SKU Count -->
-      <article class="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-1 shadow-xs">
-        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Mã sản phẩm (SKU)</span>
-        <p class="text-2xl font-black text-slate-900 font-mono tracking-tight">{{ profileResult.profile.uniqueSkuCount |
-          number }}</p>
-        <p class="text-[11px] text-purple-700 font-medium truncate"
-          [title]="'Cột SKU: ' + (profileResult.profile.skuColumnDetected || 'Auto-detected')">
-          Cột: {{ profileResult.profile.skuColumnDetected || 'Tự động' }}
-        </p>
-      </article>
-    </div>
-
-    <!-- Detected Columns Badges Card -->
-    <div class="bg-white border border-slate-200/90 rounded-3xl p-6 space-y-4 shadow-xs">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-xs font-bold text-slate-900 flex items-center gap-2">
-          <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
-            </path>
-          </svg>
-          Các cột dữ liệu được quét tìm thấy trong tệp
-        </h3>
-        <span
-          class="text-xs font-mono text-slate-500 font-bold bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200/70">
-          {{ profileResult.profile.headers.length }} cột
+        <span class="flow-status" [ngClass]="profileResult.profile.validation.status === 'VALIDATED' ? 'flow-status--ready' : (profileResult.profile.validation.status === 'WARNING' ? 'flow-status--warning' : 'flow-status--error')">
+          {{ profileResult.profile.validation.status === 'VALIDATED' ? 'Cấu trúc hợp lệ' : profileResult.profile.validation.status }}
         </span>
       </div>
-
-      <div class="flex flex-wrap gap-2.5">
-        <div *ngFor="let header of profileResult.profile.headers"
-          class="px-3 py-2 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-2 text-xs font-sans shadow-2xs">
-          <span class="font-bold text-slate-900">{{ header }}</span>
-          <span class="text-[10px] uppercase px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 font-bold font-mono">
-            {{ profileResult.profile.columnTypes[header] || 'string' }}
-          </span>
-          <span *ngIf="profileResult.profile.missingValues[header]"
-            class="text-[10px] px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 font-bold font-mono"
-            [title]="'Thiếu ' + profileResult.profile.missingValues[header].count + ' dòng'">
-            Trống {{ profileResult.profile.missingValues[header].pct }}%
-          </span>
-        </div>
+      <div *ngIf="profileResult.profile.validation.warnings?.length" class="flow-alert flow-alert--warning">
+        <svg class="flow-alert__icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 3h.01M5.1 19h13.8c1.5 0 2.4-1.6 1.65-2.9L13.65 4.3c-.75-1.3-2.55-1.3-3.3 0L3.45 16.1C2.7 17.4 3.6 19 5.1 19Z" /></svg>
+        <div><p class="flow-alert__title">Có lưu ý về tệp</p><p *ngFor="let warning of profileResult.profile.validation.warnings" class="flow-alert__copy">{{ warning }}</p></div>
       </div>
+      <div *ngIf="profileResult.profile.validation.corruptedRows?.length" class="flow-table-wrap mt-4">
+        <table class="flow-table"><thead><tr><th>Dòng</th><th>Lý do</th><th>Nội dung</th></tr></thead><tbody><tr *ngFor="let row of profileResult.profile.validation.corruptedRows"><td>#{{ row.line_number }}</td><td class="text-rose-700 font-semibold">{{ row.reason }}</td><td class="truncate max-w-[25rem]" [title]="row.raw_content">{{ row.raw_content }}</td></tr></tbody></table>
+      </div>
+    </article>
+
+    <article class="flow-panel">
+      <div class="flow-panel__header">
+        <div>
+          <h2 class="flow-panel__title">Tóm tắt tệp {{ profileResult.file?.originalFilename }}</h2>
+          <p class="flow-panel__copy">Đây là kết quả quét ban đầu. Bạn sẽ xác nhận các cột ở bước tiếp theo.</p>
+        </div>
+        <span class="flow-status" [ngClass]="hasBlockingDuplicate() ? 'flow-status--warning' : (isResumableRetry() ? 'flow-status--info' : 'flow-status--ready')">
+          {{ hasBlockingDuplicate() ? 'Tệp đã tồn tại' : (isResumableRetry() ? 'Có thể tiếp tục phiên cũ' : 'Sẵn sàng xác nhận cột') }}
+        </span>
+      </div>
+      <div class="flow-metrics">
+        <div class="flow-metric flow-metric--accent"><span class="flow-metric__label">Số dòng</span><strong class="flow-metric__value">{{ profileResult.profile.totalRows | number }}</strong><span class="flow-metric__hint">Đã quét hoàn tất</span></div>
+        <div class="flow-metric"><span class="flow-metric__label">Số cột</span><strong class="flow-metric__value">{{ profileResult.profile.totalColumns | number }}</strong><span class="flow-metric__hint">Được đọc từ dòng tiêu đề</span></div>
+        <div class="flow-metric flow-metric--accent"><span class="flow-metric__label">SKU phát hiện</span><strong class="flow-metric__value">{{ profileResult.profile.uniqueSkuCount | number }}</strong><span class="flow-metric__hint">Cột: {{ profileResult.profile.skuColumnDetected || 'Chưa xác định' }}</span></div>
+        <div class="flow-metric"><span class="flow-metric__label">Khoảng thời gian</span><strong class="flow-metric__value text-base">{{ profileResult.profile.dateRange?.spanDays || '—' }}<small class="text-xs font-semibold"> ngày</small></strong><span class="flow-metric__hint">{{ profileResult.profile.dateRange?.start || 'Chưa xác định' }} → {{ profileResult.profile.dateRange?.end || '—' }}</span></div>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <span *ngFor="let header of profileResult.profile.headers" class="flow-badge flow-badge--blue">{{ header }}<small class="ml-1 opacity-70">{{ profileResult.profile.columnTypes?.[header] || 'chuỗi' }}</small></span>
+      </div>
+      <footer class="flow-footer">
+        <p class="flow-footer__note" *ngIf="!hasBlockingDuplicate()">Bạn có thể đổi gợi ý tự động ở bước xác nhận cột.</p>
+        <p class="flow-footer__note" *ngIf="hasBlockingDuplicate()">Tệp trùng đang được bảo vệ để không làm lặp dữ liệu.</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" (click)="resetUpload()" class="flow-button flow-button--quiet">Chọn tệp khác</button>
+          <button *ngIf="hasBlockingDuplicate()" type="button" (click)="openIdempotentModal()" class="flow-button flow-button--quiet">Xem chi tiết</button>
+          <button type="button" (click)="proceedMapping()" [disabled]="hasBlockingDuplicate()" class="flow-button flow-button--primary">{{ isResumableRetry() ? 'Tiếp tục xác nhận cột' : 'Xác nhận các cột' }}<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" /></svg></button>
+        </div>
+      </footer>
+    </article>
+  </section>
+</main>
+
+<div *ngIf="showIdempotentModal" class="sf-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="duplicate-title">
+  <section class="sf-modal-panel flow-panel max-w-lg w-full">
+    <div class="flow-panel__header">
+      <div><h2 id="duplicate-title" class="flow-panel__title">Tệp này đã có một phiên xử lý</h2><p class="flow-panel__copy">{{ profileResult?.file?.originalFilename }} trùng với tệp đã được nạp hoặc đang xử lý.</p></div>
+      <span class="flow-status flow-status--warning">Cần lựa chọn</span>
     </div>
-
-  </div>
-
-</div>
-
-<!-- ═══════════════════════════════════════════════════════════════════ -->
-<!-- IDEMPOTENT RETRY DUPLICATE FILE POPUP MODAL (IR-020)                -->
-<!-- ═══════════════════════════════════════════════════════════════════ -->
-<div *ngIf="showIdempotentModal"
-  class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-  <div class="bg-white rounded-3xl border border-amber-300 shadow-2xl max-w-lg w-full overflow-hidden animate-scale-up">
-    <!-- Top Alert Gradient Bar -->
-    <div class="h-2 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600"></div>
-
-    <div class="p-6 sm:p-8 space-y-6">
-
-      <!-- Icon & Header -->
-      <div class="flex items-start gap-4">
-        <div
-          class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 border border-amber-300 flex items-center justify-center shrink-0 shadow-sm text-2xl font-bold">
-          ⚠️
-        </div>
-        <div class="space-y-1">
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] font-bold text-amber-700">Phát hiện dữ liệu trùng</span>
-          </div>
-          <h3 class="text-lg font-black text-slate-900 tracking-tight">
-            Tệp dữ liệu đã tồn tại trên hệ thống
-          </h3>
-        </div>
-      </div>
-
-      <!-- Main Explanation Body -->
-      <div
-        class="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 text-xs text-amber-950 space-y-2.5 font-medium">
-        <p class="leading-relaxed">
-          Tệp <strong class="font-bold text-slate-900">{{ profileResult?.file?.originalFilename }}</strong> bạn vừa nạp
-          hoàn toàn trùng khớp với dữ liệu đã từng được nạp thành công trước đó.
-        </p>
-      </div>
-
-      <!-- Action Footer -->
-      <div class="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2 border-t border-slate-100">
-        <button type="button" (click)="returnToDashboard()"
-          class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all cursor-pointer">
-          Quay lại dashboard
-        </button>
-        <button type="button" (click)="showIdempotentModal = false; resetUpload()"
-          class="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-slate-700 font-bold text-xs transition-all cursor-pointer">
-          Chọn tệp khác
-        </button>
-        <button type="button" (click)="closeIdempotentModal()"
-          class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-all shadow-md cursor-pointer">
-          Đã hiểu, xem phiên hiện tại
-        </button>
-      </div>
-
-    </div>
-  </div>
+    <p class="flow-muted">Để tránh tạo bản ghi trùng, hệ thống không nhập lại cùng một tệp. Bạn có thể về bảng điều hành hoặc chọn một tệp khác.</p>
+    <footer class="flow-footer"><button type="button" (click)="showIdempotentModal = false; resetUpload()" class="flow-button flow-button--quiet">Chọn tệp khác</button><button type="button" (click)="returnToDashboard()" class="flow-button flow-button--primary">Về bảng điều hành</button></footer>
+  </section>
 </div>

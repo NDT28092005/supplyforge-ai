@@ -1,426 +1,173 @@
-<main class="min-h-screen bg-slate-50/50 flex flex-col justify-center px-4 sm:px-8 lg:px-16 py-8">
-  <section class="max-w-6xl mx-auto w-full space-y-8 animate-fade-in" aria-labelledby="profile-heading">
-    <!-- Header -->
-    <header class="bg-white border border-slate-200/80 p-7 sm:p-9 rounded-3xl shadow-xs space-y-3">
-      <div class="flex items-center gap-3">
-        <span
-          class="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-3.5 py-1 rounded-full inline-block">
-          Bước 4: Tổng quan tệp dữ liệu đã nạp
+<main class="sf-flow-page" aria-labelledby="profile-heading">
+  <header class="flow-hero">
+    <p class="flow-hero__eyebrow"><i></i>Bước 4 trong quy trình nạp dữ liệu</p>
+    <h1 id="profile-heading" class="flow-title">Bộ dữ liệu đã sẵn sàng để đánh giá</h1>
+    <p class="flow-description">Kiểm tra nhanh kết quả nhập, các dòng cần lưu ý và độ phủ dữ liệu trước khi hệ thống lập danh sách SKU cần theo dõi.</p>
+  </header>
+
+  <section *ngIf="profileData" class="mt-4">
+    <article class="flow-panel">
+      <div class="flow-panel__header">
+        <div>
+          <h2 class="flow-panel__title">Kết quả kiểm tra dữ liệu</h2>
+          <p class="flow-panel__copy">Trạng thái này dựa trên cấu trúc tệp, các trường đã xác nhận và bản ghi được chấp nhận.</p>
+        </div>
+        <span class="flow-status" [ngClass]="{
+          'flow-status--ready': (profileData?.readiness?.status || 'READY') === 'READY',
+          'flow-status--warning': (profileData?.readiness?.status || '') === 'READY_WITH_WARNING' || (profileData?.readiness?.status || '') === 'NEEDS_CLEANING',
+          'flow-status--error': (profileData?.readiness?.status || '') === 'INSUFFICIENT_DATA',
+          'flow-status--info': !['READY', 'READY_WITH_WARNING', 'NEEDS_CLEANING', 'INSUFFICIENT_DATA'].includes(profileData?.readiness?.status || '')
+        }">
+          {{ (profileData?.readiness?.status || 'READY') === 'READY' ? 'Đạt yêu cầu' : profileData?.readiness?.status }}
         </span>
       </div>
-      <h1 id="profile-heading" class="font-sans font-black text-3xl sm:text-4xl text-slate-900 tracking-tight">
-        Kết quả kiểm tra &amp; Thống kê dữ liệu
-      </h1>
-      <p class="text-slate-600 text-sm sm:text-base font-sans font-medium max-w-3xl leading-relaxed">
-        Hệ thống đã tự động đo lường số lượng giao dịch, số mã sản phẩm (SKU), khoảng thời gian bán hàng và tính ổn định
-        của từng mặt hàng.
-      </p>
-    </header>
 
-    <div *ngIf="profileData" class="space-y-6 animate-fade-in">
-
-      <!-- 1. Readiness Banner -->
-      <article
-        class="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xs relative overflow-hidden">
-        <div
-          class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-          <div class="space-y-2">
-            <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Đánh giá chất lượng dữ liệu</span>
-            <div class="flex items-center gap-3">
-              <span [class]="getStatusBadgeClass(profileData?.readiness?.status || 'READY')"
-                class="text-xs font-mono font-bold uppercase tracking-wider border px-3.5 py-1.5 rounded-full inline-block">
-                {{ (profileData?.readiness?.status || 'READY') === 'READY' ? 'ĐẠT YÊU CẦU' :
-                profileData?.readiness?.status }}
-              </span>
-              <span class="text-xs text-slate-600 font-sans font-medium">Điểm đánh giá: <strong
-                  class="text-slate-900 font-bold text-base font-mono">{{ profileData?.readiness?.readinessScore || 90
-                  }} / 100</strong></span>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <span
-              class="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl flex items-center gap-1.5">
-              <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-              </svg>
-              <span>{{ profileData?.readiness?.checksPassed?.length || 3 }} tiêu chí kiểm tra Đạt</span>
-            </span>
-          </div>
+      <div class="flow-metrics">
+        <div class="flow-metric flow-metric--good">
+          <span class="flow-metric__label">Điểm sẵn sàng</span>
+          <strong class="flow-metric__value">{{ profileData?.readiness?.readinessScore || 90 }}<small class="text-xs font-semibold"> / 100</small></strong>
+          <span class="flow-metric__hint">{{ profileData?.readiness?.checksPassed?.length || 3 }} tiêu chí đã đạt</span>
         </div>
-
-        <!-- Warnings & Critical Errors -->
-        <div *ngIf="profileData?.readiness?.warnings && profileData.readiness.warnings.length > 0" class="space-y-2">
-          <h4 class="text-xs font-bold text-amber-800 flex items-center gap-2">
-            <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
-              </path>
-            </svg>
-            Lưu ý về dữ liệu:
-          </h4>
-          <ul class="space-y-1.5 text-xs text-slate-600 font-medium pl-6 list-disc">
-            <li *ngFor="let warn of profileData.readiness.warnings">{{ warn }}</li>
-          </ul>
+        <div class="flow-metric flow-metric--accent">
+          <span class="flow-metric__label">Bản ghi đã nhận</span>
+          <strong class="flow-metric__value">{{ (profileData?.order_items_count || profileData?.orders_count || profileData?.overview?.totalRecords || profileData?.rows_received || 0) | number }}</strong>
+          <span class="flow-metric__hint">Lịch sử giao dịch có thể phân tích</span>
         </div>
-
-        <!-- Ingestion Quality & Deduplication Notice -->
-        <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2 text-xs font-sans">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
-              <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-              </svg>
-              Kết quả xử lý dữ liệu {{ profileData?.import_type === 'INCREMENTAL' ? '(Nạp bổ sung)' : '(Nạp mới)' }}
-            </span>
-            <span *ngIf="profileData?.import_type"
-              class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
-              {{ profileData?.import_type === 'INCREMENTAL' ? 'BỔ SUNG' : 'MỚI' }}
-            </span>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 pt-1">
-            <div class="bg-white/80 p-2.5 rounded-xl border border-indigo-100">
-              <span class="text-slate-500 font-medium">Đã loại bỏ trùng lặp:</span>
-              <span class="font-bold font-mono ml-2"
-                [ngClass]="(profileData?.duplicate_rows || 0) > 0 ? 'text-amber-700 font-black' : 'text-slate-900'">
-                {{ (profileData?.duplicate_rows || 0) | number }} dòng
-              </span>
-            </div>
-            <div class="bg-white/80 p-2.5 rounded-xl border border-indigo-100">
-              <span class="text-slate-500 font-medium">Bản ghi hợp lệ mới thêm:</span>
-              <span class="font-bold text-emerald-700 font-mono ml-2">
-                {{ (profileData?.new_rows !== undefined ? profileData.new_rows : (profileData?.overview?.totalRecords ||
-                profileData?.rows_received || 0)) | number }} dòng
-              </span>
-            </div>
-            <div class="bg-white/80 p-2.5 rounded-xl border border-indigo-100"
-              [ngClass]="(profileData?.updated_rows || 0) > 0 ? 'bg-blue-50/90 border-blue-200' : ''">
-              <span class="text-slate-500 font-medium"
-                [ngClass]="(profileData?.updated_rows || 0) > 0 ? 'text-blue-900 font-bold' : ''">Cập nhật chỉnh
-                sửa:</span>
-              <span class="font-bold font-mono ml-2"
-                [ngClass]="(profileData?.updated_rows || 0) > 0 ? 'text-blue-700 font-black' : 'text-slate-900'">
-                {{ (profileData?.updated_rows || 0) | number }} dòng
-              </span>
-            </div>
-            <div class="bg-white/80 p-2.5 rounded-xl border border-indigo-100"
-              [ngClass]="(profileData?.rows_rejected || 0) > 0 ? 'bg-rose-50/90 border-rose-200' : ''">
-              <span class="text-slate-500 font-medium"
-                [ngClass]="(profileData?.rows_rejected || 0) > 0 ? 'text-rose-900 font-bold' : ''">Bản ghi bị từ
-                chối:</span>
-              <span class="font-bold font-mono ml-2"
-                [ngClass]="(profileData?.rows_rejected || 0) > 0 ? 'text-rose-700 font-black' : 'text-slate-900'">
-                {{ (profileData?.rows_rejected || 0) | number }} dòng
-              </span>
-            </div>
-            <div class="bg-white/80 p-2.5 rounded-xl border"
-              [ngClass]="profileData?.overlap_detected ? 'border-amber-300 bg-amber-50/50' : 'border-indigo-100'">
-              <span class="font-medium"
-                [ngClass]="profileData?.overlap_detected ? 'text-amber-800 font-bold' : 'text-slate-500'">
-                Ghép nối khoảng thời gian:
-              </span>
-              <span class="font-bold font-mono ml-2"
-                [ngClass]="profileData?.overlap_detected ? 'text-amber-900' : 'text-emerald-700'">
-                {{ profileData?.overlap_detected ? 'Tự động hợp nhất dữ liệu trùng' : 'Hoàn tất' }}
-              </span>
-            </div>
-          </div>
+        <div class="flow-metric flow-metric--accent">
+          <span class="flow-metric__label">SKU trong bộ dữ liệu</span>
+          <strong class="flow-metric__value">{{ (profileData?.products_count || profileData?.overview?.uniqueSkus || totalSkus || 0) | number }}</strong>
+          <span class="flow-metric__hint">Sản phẩm riêng biệt</span>
         </div>
-
-        <!-- Data Correction (IR-008) Audit Notification Card -->
-        <div
-          *ngIf="(profileData?.updated_rows || 0) > 0 || (profileData?.data_corrections && profileData.data_corrections.length > 0)"
-          class="bg-blue-50/90 border border-blue-200 rounded-2xl p-5 space-y-4 shadow-xs">
-          <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-blue-600 text-white rounded-xl">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
-                  </path>
-                </svg>
-              </div>
-              <div>
-                <h4 class="text-sm font-bold text-blue-950">Thông báo điều chỉnh dữ liệu cũ</h4>
-                <p class="text-xs text-blue-800 font-medium">
-                  Hệ thống ghi nhận tệp vừa nạp chứa <strong>{{ profileData?.updated_rows ||
-                    profileData?.data_corrections?.length }} dòng</strong> dữ liệu đã thay đổi thông tin (giá bán, số
-                  lượng, giá vốn) so với dữ liệu trước đó và đã tự động cập nhật đồng bộ.
-                </p>
-              </div>
-            </div>
-            <span
-              class="px-3 py-1 rounded-full text-[11px] font-bold bg-blue-200 text-blue-900 border border-blue-300 whitespace-nowrap">
-              Đã tự động cập nhật
-            </span>
-          </div>
-
-          <!-- Audit Details Table -->
-          <div *ngIf="profileData?.data_corrections && profileData.data_corrections.length > 0"
-            class="overflow-x-auto border border-blue-200 rounded-xl bg-white">
-            <table class="w-full text-left text-xs font-sans">
-              <thead class="bg-blue-100/70 border-b border-blue-200 text-blue-950 font-bold">
-                <tr>
-                  <th class="p-2.5">Mã đơn hàng</th>
-                  <th class="p-2.5">Mã SKU</th>
-                  <th class="p-2.5 text-right">Giá bán cũ</th>
-                  <th class="p-2.5 text-right text-blue-800 font-bold">Giá bán mới</th>
-                  <th class="p-2.5 text-right">Số lượng cũ</th>
-                  <th class="p-2.5 text-right text-blue-800 font-bold">Số lượng mới</th>
-                  <th class="p-2.5 text-right text-emerald-800 font-bold">Chênh lệch doanh thu</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-blue-100">
-                <tr *ngFor="let item of profileData.data_corrections" class="hover:bg-blue-50/50 transition-colors">
-                  <td class="p-2.5 font-mono font-bold text-slate-900">{{ item.order_id }}</td>
-                  <td class="p-2.5 font-mono text-indigo-700 font-bold">{{ item.sku }}</td>
-                  <td class="p-2.5 text-right font-mono text-slate-500 line-through">{{ item.old_values?.price | number
-                    }} đ</td>
-                  <td class="p-2.5 text-right font-mono font-bold text-blue-700">{{ item.new_values?.price | number }} đ
-                  </td>
-                  <td class="p-2.5 text-right font-mono text-slate-500">{{ item.old_values?.quantity }}</td>
-                  <td class="p-2.5 text-right font-mono font-bold text-blue-700">{{ item.new_values?.quantity }}</td>
-                  <td class="p-2.5 text-right font-mono font-bold"
-                    [ngClass]="((item.new_values?.revenue || 0) - (item.old_values?.revenue || 0)) >= 0 ? 'text-emerald-700' : 'text-rose-700'">
-                    {{ ((item.new_values?.revenue || 0) - (item.old_values?.revenue || 0)) > 0 ? '+' : '' }}{{
-                    ((item.new_values?.revenue || 0) - (item.old_values?.revenue || 0)) | number }} đ
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Rejected Rows (IR-009 & IR-010) Inspection Card -->
-        <div
-          *ngIf="(profileData?.rows_rejected || 0) > 0 || (profileData?.rejected_rows && profileData.rejected_rows.length > 0)"
-          class="bg-rose-50/90 border border-rose-200 rounded-2xl p-5 space-y-4 shadow-xs">
-          <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-rose-600 text-white rounded-xl">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
-                  </path>
-                </svg>
-              </div>
-              <div>
-                <h4 class="text-sm font-bold text-rose-950">Chi tiết bản ghi không hợp lệ bị từ chối (Partial
-                  Processing)</h4>
-                <p class="text-xs text-rose-800 font-medium">
-                  Hệ thống đã tự động tách lọc và loại bỏ <strong>{{ profileData?.rows_rejected ||
-                    profileData?.rejected_rows?.length }} dòng</strong> dữ liệu bị lỗi (thiếu SKU, sai ngày, sai số
-                  lượng, thiếu giá) và xử lý nạp các dòng hợp lệ còn lại.
-                </p>
-              </div>
-            </div>
-            <span
-              class="px-3 py-1 rounded-full text-[11px] font-bold bg-rose-200 text-rose-900 border border-rose-300 whitespace-nowrap">
-              Đã tách lọc {{ profileData?.rows_rejected || profileData?.rejected_rows?.length }} dòng lỗi
-            </span>
-          </div>
-
-          <!-- Table of Rejected Rows -->
-          <div *ngIf="profileData?.rejected_rows && profileData.rejected_rows.length > 0"
-            class="overflow-x-auto border border-rose-200 rounded-xl bg-white max-h-[300px]">
-            <table class="w-full text-left text-xs font-sans">
-              <thead class="bg-rose-100/70 border-b border-rose-200 text-rose-950 font-bold sticky top-0 z-10">
-                <tr>
-                  <th class="p-2.5 w-24">Vị trí dòng</th>
-                  <th class="p-2.5">Lý do từ chối</th>
-                  <th class="p-2.5">Nội dung dòng dữ liệu gốc</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-rose-100">
-                <tr *ngFor="let item of profileData.rejected_rows" class="hover:bg-rose-50/50 transition-colors">
-                  <td class="p-2.5 font-mono font-bold text-rose-900">Dòng {{ item.line_number }}</td>
-                  <td class="p-2.5 font-bold text-rose-700">{{ item.reason }}</td>
-                  <td class="p-2.5 font-mono text-slate-600 text-[11px] truncate max-w-md" [title]="item.raw_content">{{
-                    item.raw_content }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </article>
-
-      <!-- 2. Dataset Overview KPI Grid -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <!-- Records -->
-        <article class="bg-white border border-slate-200/80 rounded-2xl p-5 space-y-1 shadow-xs">
-          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Tổng số bản ghi tích lũy</span>
-          <p class="text-2xl font-black text-slate-900 font-mono">{{ (profileData?.order_items_count ||
-            profileData?.orders_count || profileData?.overview?.totalRecords || profileData?.rows_received || 0) |
-            number }}</p>
-          <p class="text-xs text-indigo-600 font-medium">Toàn bộ lịch sử đơn hàng</p>
-        </article>
-
-        <!-- Unique SKUs -->
-        <article class="bg-white border border-slate-200/80 rounded-2xl p-5 space-y-1 shadow-xs">
-          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Số lượng SKU tích lũy</span>
-          <p class="text-2xl font-black text-slate-900 font-mono">{{ (profileData?.products_count ||
-            profileData?.overview?.uniqueSkus || totalSkus || 0) | number }}</p>
-          <p class="text-xs text-purple-700 font-medium">Sản phẩm riêng biệt trong kho</p>
-        </article>
-
-        <!-- Time Coverage -->
-        <article class="bg-white border border-slate-200/80 rounded-2xl p-5 space-y-1 shadow-xs">
-          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Khoảng thời gian tích lũy</span>
-          <p class="text-2xl font-black text-slate-900 font-mono">{{ profileData?.overview?.observationPeriodDays || 30
-            }} <span class="text-xs font-normal">ngày</span></p>
-          <p class="text-xs text-emerald-700 font-medium truncate">
-            {{ (profileData?.temporal_range?.existing_start || profileData?.temporal_range?.incoming_start ||
-            profileData?.overview?.minTransactionDate || 'N/A') }} → {{ (profileData?.temporal_range?.incoming_end ||
-            profileData?.overview?.maxTransactionDate || 'N/A') }}
-          </p>
-        </article>
-
-        <!-- Zero-Sales Sparsity -->
-        <article class="bg-white border border-slate-200/80 rounded-2xl p-5 space-y-1 shadow-xs">
-          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Tỷ lệ ngày không bán được</span>
-          <p class="text-2xl font-black text-amber-600 font-mono">{{ profileData?.sparsity?.avgZeroSalesRatePct || 20.0
-            }}%</p>
-          <p class="text-xs text-slate-500 font-medium">Trung bình trên toàn bộ SKU</p>
-        </article>
-      </div>
-
-      <!-- 3. Demand Sparsity & Intermittency Breakdown -->
-      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 space-y-4 shadow-xs">
-        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6">
-            </path>
-          </svg>
-          Phân bố nhịp độ bán hàng của các sản phẩm
-        </h3>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-sans">
-          <!-- Intermittent -->
-          <div class="p-4 rounded-2xl bg-purple-50 border border-purple-100 space-y-1">
-            <span class="text-purple-800 font-bold uppercase text-[11px]">Bán thưa thớt (Bán rất chậm)</span>
-            <p class="text-xl font-black text-purple-900 font-mono">{{ profileData?.sparsity?.intermittentSkuCount || 0
-              }} SKU</p>
-            <p class="text-xs text-purple-700/80 font-medium">Trên 75% số ngày không có đơn phát sinh</p>
-          </div>
-
-          <!-- Lumpy -->
-          <div class="p-4 rounded-2xl bg-amber-50 border border-amber-100 space-y-1">
-            <span class="text-amber-800 font-bold uppercase text-[11px]">Bán không đều (Theo đợt)</span>
-            <p class="text-xl font-black text-amber-900 font-mono">{{ profileData?.sparsity?.lumpySkuCount || 0 }} SKU
-            </p>
-            <p class="text-xs text-amber-700/80 font-medium">Từ 50% – 75% số ngày không có đơn</p>
-          </div>
-
-          <!-- Smooth -->
-          <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-100 space-y-1">
-            <span class="text-emerald-800 font-bold uppercase text-[11px]">Bán đều đặn (Ổn định)</span>
-            <p class="text-xl font-black text-emerald-900 font-mono">{{ profileData?.sparsity?.smoothSkuCount ||
-              totalSkus || 0 }} SKU</p>
-            <p class="text-xs text-emerald-700/80 font-medium">Dưới 50% số ngày không có đơn phát sinh</p>
-          </div>
+        <div class="flow-metric flow-metric--warning">
+          <span class="flow-metric__label">Ngày không phát sinh bán</span>
+          <strong class="flow-metric__value">{{ profileData?.sparsity?.avgZeroSalesRatePct || 0 }}<small class="text-xs font-semibold">%</small></strong>
+          <span class="flow-metric__hint">Trung bình trên toàn bộ SKU</span>
         </div>
       </div>
 
-      <!-- 4. Interactive SKU-Level Profile Table -->
-      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 space-y-4 shadow-xs overflow-hidden">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-3">
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
-              </path>
-            </svg>
-            Thống kê chi tiết từng mã sản phẩm (Tổng {{ totalSkus }} SKU)
-          </h3>
-
-          <!-- Search Box -->
-          <div class="relative min-w-[240px]">
-            <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearchChange()"
-              placeholder="Tìm kiếm mã SKU, tên sản phẩm..."
-              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 font-medium outline-none focus:border-indigo-500">
-          </div>
-        </div>
-
-        <!-- Table -->
-        <div class="overflow-x-auto border border-slate-200 rounded-2xl max-h-[400px]">
-          <table class="w-full text-left border-collapse text-xs font-sans">
-            <thead class="bg-slate-50 border-b border-slate-200 sticky top-0 z-10">
-              <tr>
-                <th class="p-3 text-slate-900 font-bold whitespace-nowrap">Mã SKU</th>
-                <th class="p-3 text-slate-900 font-bold whitespace-nowrap">Tên sản phẩm</th>
-                <th class="p-3 text-slate-900 font-bold whitespace-nowrap text-right">Tổng đã bán</th>
-                <th class="p-3 text-slate-900 font-bold whitespace-nowrap text-right">Số ngày có đơn</th>
-                <th class="p-3 text-slate-900 font-bold whitespace-nowrap text-right">Tỷ lệ không bán %</th>
-                <th class="p-3 text-slate-900 font-bold whitespace-nowrap text-right">Tốc độ/ngày</th>
-                <th class="p-3 text-slate-900 font-bold whitespace-nowrap text-right">Số ngày ngưng đơn</th>
-                <th class="p-3 text-slate-900 font-bold whitespace-nowrap text-center">Trạng thái</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100 bg-white">
-              <tr *ngFor="let item of skuItems" class="hover:bg-slate-50/60 transition-colors">
-                <td class="p-3 font-bold text-indigo-700 font-mono whitespace-nowrap">{{ item.sku }}</td>
-                <td class="p-3 text-slate-700 font-medium max-w-[240px] truncate" [title]="item.product_name">{{
-                  item.product_name }}</td>
-                <td class="p-3 text-slate-900 font-bold text-right font-mono">{{ item.total_sales | number }}</td>
-                <td class="p-3 text-slate-600 text-right font-mono">{{ item.active_sales_days }} / {{
-                  item.observation_days }}</td>
-                <td class="p-3 text-amber-700 font-bold text-right font-mono">{{ (item.zero_sales_rate * 100) |
-                  number:'1.1-1' }}%</td>
-                <td class="p-3 text-emerald-700 font-bold text-right font-mono">{{ item.sales_velocity }}</td>
-                <td class="p-3 text-slate-600 text-right font-mono">{{ item.days_since_last_sale }} ngày</td>
-                <td class="p-3 text-center">
-                  <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold inline-block" [ngClass]="{
-                          'bg-emerald-50 text-emerald-700 border border-emerald-200': item.data_quality_status === 'VALID',
-                          'bg-amber-50 text-amber-700 border border-amber-200': item.data_quality_status === 'WARNING_SHORT_HISTORY',
-                          'bg-rose-50 text-rose-700 border border-rose-200': item.data_quality_status === 'ZERO_SALES'
-                        }">
-                    {{ item.data_quality_status === 'VALID' ? 'BÌNH THƯỜNG' : (item.data_quality_status === 'ZERO_SALES'
-                    ? 'KHÔNG CÓ ĐƠN' : 'LỊCH SỬ NGẮN') }}
-                  </span>
-                </td>
-              </tr>
-              <tr *ngIf="skuItems.length === 0">
-                <td colspan="8" class="p-6 text-center text-slate-500 font-medium">
-                  Không tìm thấy mã sản phẩm phù hợp.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Pagination Bar -->
-        <div class="flex items-center justify-between pt-2 text-xs text-slate-600 font-medium">
-          <span>Trang {{ currentPage }} / {{ totalPages }} (Tổng {{ totalSkus }} SKU)</span>
-          <div class="flex gap-2">
-            <button (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1"
-              class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold cursor-pointer">
-              Trang trước
-            </button>
-            <button (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages"
-              class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold cursor-pointer">
-              Trang sau
-            </button>
-          </div>
+      <div *ngIf="profileData?.readiness?.warnings?.length" class="flow-alert flow-alert--warning mt-4">
+        <svg class="flow-alert__icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 3h.01M5.1 19h13.8c1.5 0 2.4-1.6 1.65-2.9L13.65 4.3c-.75-1.3-2.55-1.3-3.3 0L3.45 16.1C2.7 17.4 3.6 19 5.1 19Z" /></svg>
+        <div>
+          <p class="flow-alert__title">Có {{ profileData.readiness.warnings.length }} lưu ý để bạn biết</p>
+          <p *ngFor="let warning of profileData.readiness.warnings" class="flow-alert__copy">{{ warning }}</p>
         </div>
       </div>
+    </article>
 
-      <!-- Action Footer CTA -->
-      <footer class="pt-4 flex items-center justify-between border-t border-slate-200">
-        <span class="text-xs text-slate-600 font-medium flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-          Dữ liệu hoàn toàn sẵn sàng cho phân tích kho
-        </span>
-        <button (click)="onProceed()" [disabled]="isProceeding"
-          class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-7 py-3 rounded-xl transition-all active:scale-95 flex items-center gap-2 cursor-pointer shadow-xs disabled:cursor-not-allowed disabled:opacity-60">
-          <span *ngIf="!isProceeding">Chuyển sang trang Tổng quan kho hàng</span>
-          <span *ngIf="isProceeding">Đang xây dựng đánh giá rủi ro...</span>
-          <svg class="w-4 h-4 stroke-current" fill="none" viewBox="0 0 24 24">
-            <line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2"></line>
-            <polyline points="12 5 19 12 12 19" stroke="currentColor" stroke-width="2"></polyline>
-          </svg>
-        </button>
+    <article class="flow-panel mt-4">
+      <div class="flow-panel__header">
+        <div>
+          <h2 class="flow-panel__title">Tóm tắt lần nhập này</h2>
+          <p class="flow-panel__copy">Các dòng trùng, chỉnh sửa và không hợp lệ được phân tách rõ ràng để không làm sai báo cáo.</p>
+        </div>
+        <span class="flow-badge flow-badge--blue">{{ profileData?.import_type === 'INCREMENTAL' ? 'Nạp bổ sung' : 'Thiết lập mới' }}</span>
+      </div>
+      <div class="flow-metrics">
+        <div class="flow-metric">
+          <span class="flow-metric__label">Bản ghi hợp lệ</span>
+          <strong class="flow-metric__value">{{ (profileData?.new_rows !== undefined ? profileData.new_rows : (profileData?.overview?.totalRecords || profileData?.rows_received || 0)) | number }}</strong>
+          <span class="flow-metric__hint">Được đưa vào bộ dữ liệu</span>
+        </div>
+        <div class="flow-metric" [class.flow-metric--warning]="(profileData?.duplicate_rows || 0) > 0">
+          <span class="flow-metric__label">Dòng trùng</span>
+          <strong class="flow-metric__value">{{ (profileData?.duplicate_rows || 0) | number }}</strong>
+          <span class="flow-metric__hint">Đã đối soát tự động</span>
+        </div>
+        <div class="flow-metric" [class.flow-metric--accent]="(profileData?.updated_rows || 0) > 0">
+          <span class="flow-metric__label">Dòng được cập nhật</span>
+          <strong class="flow-metric__value">{{ (profileData?.updated_rows || 0) | number }}</strong>
+          <span class="flow-metric__hint">Thông tin mới được đồng bộ</span>
+        </div>
+        <div class="flow-metric" [class.flow-metric--warning]="(profileData?.rows_rejected || 0) > 0">
+          <span class="flow-metric__label">Dòng không hợp lệ</span>
+          <strong class="flow-metric__value">{{ (profileData?.rows_rejected || 0) | number }}</strong>
+          <span class="flow-metric__hint">Không được dùng cho phân tích</span>
+        </div>
+      </div>
+    </article>
+
+    <article *ngIf="(profileData?.updated_rows || 0) > 0 || profileData?.data_corrections?.length" class="flow-panel mt-4">
+      <div class="flow-panel__header">
+        <div>
+          <h2 class="flow-panel__title">Các thay đổi đã được đồng bộ</h2>
+          <p class="flow-panel__copy">Những dòng có thông tin mới được cập nhật thay vì tạo thành dữ liệu trùng.</p>
+        </div>
+        <span class="flow-badge flow-badge--blue">{{ (profileData?.updated_rows || profileData?.data_corrections?.length) | number }} dòng</span>
+      </div>
+      <div *ngIf="profileData?.data_corrections?.length; else correctionSummary" class="flow-table-wrap">
+        <table class="flow-table">
+          <thead><tr><th>Mã đơn</th><th>SKU</th><th class="is-number">Giá mới</th><th class="is-number">Số lượng mới</th><th class="is-number">Chênh lệch doanh thu</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let item of profileData.data_corrections">
+              <td>{{ item.order_id }}</td><td class="text-blue-700 font-bold">{{ item.sku }}</td>
+              <td class="is-number">{{ item.new_values?.price | number }} đ</td><td class="is-number">{{ item.new_values?.quantity | number }}</td>
+              <td class="is-number" [ngClass]="((item.new_values?.revenue || 0) - (item.old_values?.revenue || 0)) >= 0 ? 'text-emerald-700' : 'text-rose-700'">{{ ((item.new_values?.revenue || 0) - (item.old_values?.revenue || 0)) | number }} đ</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ng-template #correctionSummary><p class="flow-muted">Các thay đổi đã được đồng bộ. Không có chi tiết từng dòng để hiển thị.</p></ng-template>
+    </article>
+
+    <article *ngIf="(profileData?.rows_rejected || 0) > 0 || profileData?.rejected_rows?.length" class="flow-panel mt-4">
+      <div class="flow-panel__header">
+        <div>
+          <h2 class="flow-panel__title">Các dòng không được dùng</h2>
+          <p class="flow-panel__copy">Các dòng này được tách ra để phần dữ liệu hợp lệ vẫn có thể được nhập và phân tích.</p>
+        </div>
+        <span class="flow-badge flow-badge--red">{{ (profileData?.rows_rejected || profileData?.rejected_rows?.length) | number }} dòng</span>
+      </div>
+      <div *ngIf="profileData?.rejected_rows?.length; else rejectedSummary" class="flow-table-wrap">
+        <table class="flow-table"><thead><tr><th>Vị trí</th><th>Lý do</th><th>Nội dung dòng</th></tr></thead>
+          <tbody><tr *ngFor="let item of profileData.rejected_rows"><td>Dòng {{ item.line_number }}</td><td class="text-rose-700 font-semibold">{{ item.reason }}</td><td class="truncate max-w-[26rem]" [title]="item.raw_content">{{ item.raw_content }}</td></tr></tbody>
+        </table>
+      </div>
+      <ng-template #rejectedSummary><p class="flow-muted">Hệ thống đã loại các dòng không hợp lệ; không có chi tiết từng dòng để hiển thị.</p></ng-template>
+    </article>
+
+    <article class="flow-panel mt-4">
+      <div class="flow-panel__header">
+        <div>
+          <h2 class="flow-panel__title">Xem trước hồ sơ SKU</h2>
+          <p class="flow-panel__copy">Danh sách tải theo trang để tệp lớn vẫn phản hồi nhanh.</p>
+        </div>
+        <div class="w-full sm:w-64"><input type="search" [(ngModel)]="searchQuery" (ngModelChange)="onSearchChange()" class="flow-search" placeholder="Tìm mã SKU hoặc tên sản phẩm"></div>
+      </div>
+      <div class="flow-table-wrap" [attr.aria-busy]="loadingSkus">
+        <table class="flow-table">
+          <thead><tr><th>SKU</th><th>Tên sản phẩm</th><th class="is-number">Đã bán</th><th class="is-number">Không bán</th><th class="is-number">Tốc độ/ngày</th><th>Trạng thái</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let item of skuItems">
+              <td class="font-bold text-blue-700">{{ item.sku }}</td><td class="max-w-[18rem] truncate" [title]="item.product_name">{{ item.product_name }}</td>
+              <td class="is-number">{{ item.total_sales | number }}</td><td class="is-number">{{ (item.zero_sales_rate * 100) | number:'1.1-1' }}%</td><td class="is-number">{{ item.sales_velocity }}</td>
+              <td><span class="flow-badge" [ngClass]="item.data_quality_status === 'VALID' ? 'flow-badge--green' : (item.data_quality_status === 'ZERO_SALES' ? 'flow-badge--red' : 'flow-badge--amber')">{{ item.data_quality_status === 'VALID' ? 'Có thể phân tích' : (item.data_quality_status === 'ZERO_SALES' ? 'Chưa có bán hàng' : 'Lịch sử ngắn') }}</span></td>
+            </tr>
+            <tr *ngIf="loadingSkus"><td colspan="6" class="text-center text-slate-500">Đang tải danh sách SKU…</td></tr>
+            <tr *ngIf="!loadingSkus && skuItems.length === 0"><td colspan="6" class="text-center text-slate-500">Không tìm thấy SKU phù hợp.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <footer class="flow-footer">
+        <p class="flow-footer__note">Trang {{ currentPage }} / {{ totalPages }} · {{ totalSkus | number }} SKU</p>
+        <div class="flex gap-2">
+          <button type="button" (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1" class="flow-button flow-button--quiet">Trang trước</button>
+          <button type="button" (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages" class="flow-button flow-button--quiet">Trang sau</button>
+        </div>
       </footer>
-      <p *ngIf="analysisError" role="alert" class="mt-3 text-xs font-medium text-rose-700">{{ analysisError }}</p>
-    </div>
+    </article>
+
+    <footer class="flow-panel mt-4">
+      <div class="flow-footer mt-0 pt-0 border-0">
+        <div>
+          <p class="flow-panel__title">Chuyển sang bảng điều hành</p>
+          <p class="flow-panel__copy">Hệ thống sẽ tạo đánh giá rủi ro từ bộ dữ liệu vừa nhập trước khi mở bảng điều hành.</p>
+          <p *ngIf="analysisError" role="alert" class="text-xs text-rose-700 font-semibold mt-2">{{ analysisError }}</p>
+        </div>
+        <button type="button" (click)="onProceed()" [disabled]="isProceeding" class="flow-button flow-button--primary">
+          <span *ngIf="!isProceeding">Tạo đánh giá và mở bảng điều hành</span><span *ngIf="isProceeding">Đang tạo đánh giá rủi ro</span>
+          <svg *ngIf="!isProceeding" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" /></svg>
+        </button>
+      </div>
+    </footer>
   </section>
 </main>

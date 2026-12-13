@@ -1,59 +1,57 @@
-<div class="min-h-screen bg-slate-50/50 flex flex-col items-center justify-center px-6">
-  <div class="w-full max-w-lg bg-white border border-slate-200/80 p-8 rounded-3xl shadow-xs space-y-6 animate-fade-in">
-    <div class="text-center space-y-1">
-      <p class="text-xs font-bold text-indigo-600 uppercase tracking-wider">
-        Tiến trình nạp tệp
-      </p>
-      <h3 class="text-xl font-black text-slate-900 font-sans">Đang đồng bộ dữ liệu vào hệ thống</h3>
+<main class="sf-flow-page sf-flow-page--processing" aria-labelledby="processing-heading">
+  <section class="flow-hero">
+    <p class="flow-hero__eyebrow"><i></i>Bước 2 trong quy trình nạp dữ liệu</p>
+    <h1 id="processing-heading" class="flow-title">Đang kiểm tra cấu trúc tệp</h1>
+    <p class="flow-description">Hệ thống quét tệp, nhận diện cột và chuẩn bị gợi ý ánh xạ. Bạn có thể ở lại trang này; khi hoàn tất, hệ thống sẽ chuyển sang bước xác nhận.</p>
+  </section>
+
+  <section class="flow-panel mt-4" aria-live="polite">
+    <div class="flow-panel__header">
+      <div>
+        <h2 class="flow-panel__title">Tiến độ chuẩn bị dữ liệu</h2>
+        <p class="flow-panel__copy">Chỉ số tiến độ phản ánh trạng thái chuẩn bị giao diện, không thay đổi dữ liệu hiện có.</p>
+      </div>
+      <span class="flow-status" [ngClass]="isCompleted ? 'flow-status--ready' : 'flow-status--info'">
+        {{ isCompleted ? 'Đã hoàn tất' : 'Đang xử lý' }}
+      </span>
     </div>
 
-    <!-- Progress Bar -->
-    <div class="space-y-1.5">
-      <div class="flex justify-between items-center text-xs font-bold text-slate-600">
-        <span>Tổng tiến trình xử lý</span>
-        <span class="font-mono text-indigo-600 font-black text-sm">{{ progress }}%</span>
-      </div>
-      <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden border border-slate-200">
-        <div class="bg-indigo-600 h-2.5 rounded-full transition-all duration-500" [style.width.%]="progress"></div>
-      </div>
+    <div class="flex items-end justify-between gap-4 mb-3">
+      <p class="text-sm font-bold text-slate-800">{{ steps[stepIndex]?.label || 'Hoàn tất kiểm tra' }}</p>
+      <span class="text-2xl font-extrabold text-slate-900 font-mono">{{ progress }}%</span>
+    </div>
+    <div class="flow-progressbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="progress">
+      <span [style.width.%]="progress"></span>
     </div>
 
-    <!-- Granular Pipeline Stage Breakdown (IR-013) -->
-    <div class="space-y-2.5 font-sans pt-2">
-      <div *ngFor="let step of steps; let i = index"
-        class="flex items-center justify-between p-2.5 rounded-xl border transition-all duration-300" [ngClass]="{
-             'bg-emerald-50/80 border-emerald-200 opacity-100': i < stepIndex,
-             'bg-indigo-50/80 border-indigo-200 shadow-xs opacity-100': i === stepIndex,
-             'bg-slate-50/50 border-slate-100 opacity-40': i > stepIndex
-           }">
+    <ol class="mt-7 space-y-2" aria-label="Các bước kiểm tra">
+      <li *ngFor="let step of steps; let i = index" class="flex items-center justify-between gap-4 rounded-xl border px-4 py-3 transition-colors"
+        [ngClass]="{
+          'bg-emerald-50/70 border-emerald-200 text-emerald-900': i < stepIndex || isCompleted,
+          'bg-blue-50/70 border-blue-200 text-slate-900': i === stepIndex && !isCompleted,
+          'bg-slate-50/70 border-slate-200 text-slate-500': i > stepIndex && !isCompleted
+        }">
         <div class="flex items-center gap-3">
-          <div class="w-2.5 h-2.5 rounded-full flex-shrink-0"
-            [ngClass]="{ 'bg-emerald-500': i < stepIndex, 'bg-indigo-600 animate-pulse': i === stepIndex, 'bg-slate-300': i > stepIndex }">
-          </div>
-          <span class="text-xs font-bold"
-            [ngClass]="{ 'text-slate-900': i === stepIndex, 'text-emerald-900': i < stepIndex, 'text-slate-500': i > stepIndex }">
-            {{ step.label }}
+          <span class="w-6 h-6 rounded-full border flex items-center justify-center text-xs font-bold"
+            [ngClass]="{
+              'bg-emerald-600 border-emerald-600 text-white': i < stepIndex || isCompleted,
+              'bg-blue-600 border-blue-600 text-white': i === stepIndex && !isCompleted,
+              'bg-white border-slate-300 text-slate-500': i > stepIndex && !isCompleted
+            }">
+            <svg *ngIf="i < stepIndex || isCompleted" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6" /></svg>
+            <span *ngIf="i >= stepIndex && !isCompleted">{{ i + 1 }}</span>
           </span>
+          <span class="text-xs font-bold">{{ step.label }}</span>
         </div>
-        <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border" [ngClass]="{
-                'bg-emerald-100 text-emerald-800 border-emerald-300': i < stepIndex,
-                'bg-indigo-100 text-indigo-800 border-indigo-300': i === stepIndex,
-                'bg-slate-100 text-slate-400 border-slate-200': i > stepIndex
-              }">
-          {{ i < stepIndex ? '100%' : (i===stepIndex ? (progress + '%' ) : '0%' ) }} </span>
-      </div>
-    </div>
+        <span class="text-xs font-semibold font-mono" [ngClass]="i < stepIndex || isCompleted ? 'text-emerald-700' : (i === stepIndex ? 'text-blue-700' : 'text-slate-400')">
+          {{ i < stepIndex || isCompleted ? 'Hoàn tất' : (i === stepIndex ? 'Đang thực hiện' : 'Đang chờ') }}
+        </span>
+      </li>
+    </ol>
 
-    <!-- IR-014 Cancel Import Button -->
-    <div class="pt-4 border-t border-slate-100 flex justify-center">
-      <button (click)="onCancel()"
-        type="button"
-        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 hover:border-rose-300 active:scale-95 transition-all cursor-pointer shadow-xs">
-        <svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-        </svg>
-        Hủy nạp tệp (Cancel Import)
-      </button>
-    </div>
-  </div>
-</div>
+    <footer class="flow-footer">
+      <p class="flow-footer__note">Nếu bạn hủy, tệp chưa được nhập vào bộ dữ liệu vận hành.</p>
+      <button type="button" (click)="onCancel()" [disabled]="isCompleted" class="flow-button flow-button--danger">Hủy nạp tệp</button>
+    </footer>
+  </section>
+</main>

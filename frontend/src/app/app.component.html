@@ -16,62 +16,38 @@
     <div class="app-stage max-w-[1440px] mx-auto w-full">
 
       <!-- Ingestion Pipeline Stepper Bar (Active during Data Ingestion & Profiling) -->
-      <div *ngIf="isImportRoute" class="max-w-4xl mx-auto px-4 pt-6 pb-2 animate-fade-in">
-        <div class="bg-white border border-slate-200/90 rounded-2xl shadow-xs p-3.5 sm:p-4">
-          <div class="mb-3 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <p class="text-xs font-semibold text-slate-600">Quy trình nạp và đánh giá dữ liệu</p>
-            <button *ngIf="canReturnToDashboard" type="button" (click)="returnToDashboard()"
-              class="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50">
-              Quay lại bảng điều hành
-            </button>
+      <nav *ngIf="isImportRoute" class="flow-progress animate-fade-in" aria-label="Quy trình nạp dữ liệu">
+        <div class="flow-progress__topline">
+          <div>
+            <p class="flow-progress__title">Thiết lập bộ dữ liệu</p>
+            <p class="flow-progress__hint">Mỗi bước đều kiểm tra trước khi chuyển sang bước tiếp theo.</p>
           </div>
-          <div class="import-stepper flex items-center justify-between font-sans text-xs">
-            <!-- Step 1: Upload -->
-            <div class="import-step flex items-center gap-2" [ngClass]="getStepClass('csv-upload')"
-              aria-label="Bước 1: Tải tệp dữ liệu">
-              <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] transition-all"
-                [ngClass]="getStepNumClass('csv-upload')">1</span>
-              <span class="step-label font-bold tracking-tight">Tải tệp dữ liệu</span>
-            </div>
-
-            <div class="h-0.5 flex-1 mx-2 sm:mx-4 rounded-full transition-all"
-              [ngClass]="{'bg-indigo-600': currentRoute !== '/app/import', 'bg-slate-200': currentRoute === '/app/import'}">
-            </div>
-
-            <!-- Step 2: Processing -->
-            <div class="import-step flex items-center gap-2" [ngClass]="getStepClass('processing')"
-              aria-label="Bước 2: Kiểm tra chất lượng">
-              <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] transition-all"
-                [ngClass]="getStepNumClass('processing')">2</span>
-              <span class="step-label font-bold tracking-tight">Kiểm tra chất lượng</span>
-            </div>
-
-            <div class="h-0.5 flex-1 mx-2 sm:mx-4 rounded-full transition-all"
-              [ngClass]="{'bg-indigo-600': currentRoute === '/app/import/mapping' || isProfileRoute, 'bg-slate-200': currentRoute !== '/app/import/mapping' && !isProfileRoute}">
-            </div>
-
-            <!-- Step 3: Mapping -->
-            <div class="import-step flex items-center gap-2" [ngClass]="getStepClass('mapping')"
-              aria-label="Bước 3: Ánh xạ trường dữ liệu">
-              <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] transition-all"
-                [ngClass]="getStepNumClass('mapping')">3</span>
-              <span class="step-label font-bold tracking-tight">Ánh xạ trường dữ liệu</span>
-            </div>
-
-            <div class="h-0.5 flex-1 mx-2 sm:mx-4 rounded-full transition-all"
-              [ngClass]="{'bg-indigo-600': isProfileRoute, 'bg-slate-200': !isProfileRoute}">
-            </div>
-
-            <!-- Step 4: Dataset Profile -->
-            <div class="import-step flex items-center gap-2" [ngClass]="getStepClass('dataset-profile')"
-              aria-label="Bước 4: Đánh giá mức sẵn sàng">
-              <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] transition-all"
-                [ngClass]="getStepNumClass('dataset-profile')">4</span>
-              <span class="step-label font-bold tracking-tight">Đánh giá mức sẵn sàng</span>
-            </div>
-          </div>
+          <button *ngIf="canReturnToDashboard" type="button" (click)="returnToDashboard()" class="flow-button flow-button--quiet">
+            Về bảng điều hành
+          </button>
         </div>
-      </div>
+        <ol class="flow-progress__steps">
+          <li class="flow-step" [ngClass]="getStepClass('csv-upload')" [attr.aria-current]="getStepStatus('csv-upload') === 'active' ? 'step' : null">
+            <span class="flow-step__number" [ngClass]="getStepNumClass('csv-upload')">1</span>
+            <span class="flow-step__label">Tải tệp</span>
+          </li>
+          <li class="flow-progress__line" [class.is-complete]="getStepStatus('processing') !== 'pending'"></li>
+          <li class="flow-step" [ngClass]="getStepClass('processing')" [attr.aria-current]="getStepStatus('processing') === 'active' ? 'step' : null">
+            <span class="flow-step__number" [ngClass]="getStepNumClass('processing')">2</span>
+            <span class="flow-step__label">Kiểm tra</span>
+          </li>
+          <li class="flow-progress__line" [class.is-complete]="getStepStatus('mapping') !== 'pending'"></li>
+          <li class="flow-step" [ngClass]="getStepClass('mapping')" [attr.aria-current]="getStepStatus('mapping') === 'active' ? 'step' : null">
+            <span class="flow-step__number" [ngClass]="getStepNumClass('mapping')">3</span>
+            <span class="flow-step__label">Xác nhận cột</span>
+          </li>
+          <li class="flow-progress__line" [class.is-complete]="getStepStatus('dataset-profile') !== 'pending'"></li>
+          <li class="flow-step" [ngClass]="getStepClass('dataset-profile')" [attr.aria-current]="getStepStatus('dataset-profile') === 'active' ? 'step' : null">
+            <span class="flow-step__number" [ngClass]="getStepNumClass('dataset-profile')">4</span>
+            <span class="flow-step__label">Sẵn sàng phân tích</span>
+          </li>
+        </ol>
+      </nav>
 
       <!-- Angular Router Outlet for Page Components -->
       <router-outlet></router-outlet>

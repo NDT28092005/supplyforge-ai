@@ -16,6 +16,14 @@
   background: rgba(255, 255, 255, .94);
 }
 
+/* The workspace uses the same operational blue as its sidebar and reports.
+   Public pages retain the existing teal identity. */
+.sf-header--app .sf-brand__copy strong span { color: #1d5fd1; }
+.sf-header--app .sf-header__nav a:hover,
+.sf-header--app .sf-header__nav a.is-active { background: #eef5ff; color: #1d5fd1; }
+.sf-header--app .workspace-button { background: #eef5ff; border-color: #cbdcf3; color: #1d5fd1; }
+.sf-header--app .workspace-button:hover { background: #e4f0ff; border-color: #aac8ee; }
+
 .sf-header__inner {
   align-items: center;
   display: flex;

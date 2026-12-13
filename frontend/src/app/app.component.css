@@ -4,7 +4,7 @@
 }
 
 .app-shell {
-  background: #f5f7f9;
+  background: #f4f7fb;
 }
 
 .app-main {
@@ -33,6 +33,13 @@
 
   .import-stepper > .h-0\.5 {
     margin-inline: 0.25rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-main.pl-64 {
+    padding-left: 0 !important;
+    padding-bottom: 4rem;
   }
 }
 

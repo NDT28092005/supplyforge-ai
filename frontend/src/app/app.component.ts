@@ -158,17 +158,11 @@ export class AppComponent implements OnInit {
   }
 
   getStepClass(stepKey: string): string {
-    const status = this.getStepStatus(stepKey);
-    if (status === 'completed') return 'text-emerald-400 font-bold';
-    if (status === 'active') return 'text-accent font-black';
-    return 'text-secondary opacity-60';
+    return `flow-step--${this.getStepStatus(stepKey)}`;
   }
 
   getStepNumClass(stepKey: string): string {
-    const status = this.getStepStatus(stepKey);
-    if (status === 'completed') return 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
-    if (status === 'active') return 'bg-accent text-white shadow-material';
-    return 'bg-surface-hover text-secondary border border-border-base';
+    return `flow-step__number--${this.getStepStatus(stepKey)}`;
   }
 
   // --- Navigation Actions ---
