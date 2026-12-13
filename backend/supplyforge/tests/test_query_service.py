@@ -1,8 +1,10 @@
 import os
 import sys
+from datetime import timedelta
 from unittest.mock import patch
 from django.test import TestCase
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
@@ -13,6 +15,8 @@ from supplyforge.models import (
     CapitalExposureAnalysisRecord,
     CapitalExposureItemRecord,
     IngestionSession,
+    Order,
+    OrderItem,
     SlowMovingRiskAssessment,
     User,
     Workspace,
@@ -290,6 +294,62 @@ class QueryServiceTestCase(TestCase):
         self.assertIn('X-Cache-Status', response.headers)
         self.assertIn('X-Cache-Version', response.headers)
         self.assertIn('X-Response-Time-ms', response.headers)
+
+    def test_dashboard_visuals_are_bounded_and_scoped_to_active_dataset(self):
+        """Charts expose compact active-dataset data, never the whole SKU table."""
+        analysis = CapitalExposureAnalysisRecord.objects.create(
+            analysis_id='query-service-visuals',
+            merchant_id=f'workspace:{self.workspace1.id}',
+            dataset_version=f'session:{self.session1.id}',
+            status='COMPLETED',
+        )
+        for index, (sku, risk_class, capital, days) in enumerate([
+            ('SKU_01', 'CRITICAL', 900_000.0, 120),
+            ('SKU_02', 'HIGH_RISK', 600_000.0, 82),
+            ('SKU_03', 'MEDIUM_RISK', 300_000.0, 48),
+        ], start=1):
+            CapitalExposureItemRecord.objects.create(
+                analysis=analysis,
+                sku=sku,
+                product_name=f'Product {index}',
+                inventory_value=capital,
+                capital_exposure=capital,
+                risk_weighted_exposure=capital * .8,
+                probability_adjusted_exposure=capital * .8,
+                aging_days=days,
+                aging_bucket='AT_RISK',
+                aging_risk_level='AT_RISK',
+                slow_moving_risk_class=risk_class,
+                risk_probability=.8,
+                aging_priority='P1',
+            )
+
+        for week_index, quantity in enumerate([10, 16, 13]):
+            order = Order.objects.create(
+                id=f'visual-order-{week_index:011d}',
+                user_id=str(self.user.id),
+                order_id=f'VISUAL-{week_index}',
+                status='COMPLETED',
+                created_at=timezone.now() - timedelta(days=(3 - week_index) * 7),
+                data={'lineage': {'session_id': str(self.session1.id)}},
+            )
+            OrderItem.objects.create(order=order, sku='SKU_01', quantity=quantity)
+
+        cache.clear()
+        visuals, cache_status = DashboardQueryService.get_executive_visuals(self.workspace1.id)
+        self.assertEqual(cache_status, 'MISS')
+        self.assertTrue(visuals['pareto']['available'])
+        self.assertEqual(visuals['pareto']['items'][0]['sku'], 'SKU_01')
+        self.assertEqual(visuals['pareto']['items'][0]['cumulativePct'], 60.0)
+        self.assertTrue(visuals['priorityMatrix']['available'])
+        self.assertLessEqual(len(visuals['priorityMatrix']['items']), 24)
+        self.assertTrue(visuals['salesTrend']['available'])
+        self.assertEqual(len(visuals['salesTrend']['points']), 3)
+
+        response = self.client.get('/api/v2/query/dashboard-visuals')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['pareto']['available'])
+        self.assertIn('X-Cache-Status', response.headers)
 
     @patch('supplyforge.tasks.warm_workspace_cache.delay')
     def test_cache_refresh_api(self, warm_cache):

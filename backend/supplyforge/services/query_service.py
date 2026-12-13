@@ -7,14 +7,17 @@ Read-Through Caching layer ensuring <0.1s UI response time with Cache Stampede L
 import logging
 import time
 from collections.abc import Iterable
+from datetime import timedelta
 
 from django.core.cache import cache
-from django.db.models import Count
+from django.db.models import Count, Sum
+from django.db.models.functions import TruncWeek
 
 from supplyforge.models import (
     CapitalExposureAnalysisRecord,
     DatasetVersion,
     IngestionSession,
+    Order,
     SlowMovingRiskAssessment,
 )
 from supplyforge.services.cache_policy import CachePolicy
@@ -384,6 +387,179 @@ class DashboardQueryService:
         except Exception as e:
             logger.warning('Redis set failed for dashboard summary: %s', e)
         return summary, cache_status
+
+    @classmethod
+    def get_executive_visuals(cls, workspace_id: int) -> tuple[dict, str]:
+        """Return bounded chart data for the active portfolio.
+
+        The dashboard must never download every SKU merely to paint a chart.
+        Pareto and matrix data are read from the persisted capital read model;
+        the weekly series is a 12-point aggregate of orders belonging to the
+        current import session.  Both paths are tenant- and dataset-scoped.
+        """
+        version = CachePolicy.get_workspace_version(workspace_id)
+        cache_key = f"sf:v2:ws:{workspace_id}:v{version}:dashboard:visuals"
+        try:
+            cached = cache.get(cache_key)
+            if isinstance(cached, dict):
+                record_cache(cache_area='dashboard_visuals', operation='get', result='hit')
+                return cached, 'HIT'
+        except Exception as exc:
+            logger.warning('Redis read failure for dashboard visuals: %s', exc)
+            record_cache(cache_area='dashboard_visuals', operation='get', result='error')
+
+        payload = cls._build_executive_visuals(workspace_id)
+        try:
+            cache.set(cache_key, payload, CachePolicy.TTL_DASHBOARD_SUMMARY)
+            record_cache(cache_area='dashboard_visuals', operation='set', result='miss')
+        except Exception as exc:
+            logger.warning('Redis set failure for dashboard visuals: %s', exc)
+            record_cache(cache_area='dashboard_visuals', operation='set', result='error')
+        return payload, 'MISS'
+
+    @classmethod
+    def _build_executive_visuals(cls, workspace_id: int) -> dict:
+        """Build compact visual read models without a portfolio-sized payload."""
+        version = cls._active_dataset_version(workspace_id)
+        session = None
+        if version:
+            session = IngestionSession.objects.filter(id=version.ingestion_session_id).only(
+                'id', 'updated_at', 'dataset_version',
+            ).first()
+        if session is None:
+            session = cls._latest_risk_session(workspace_id)
+
+        payload = {
+            'datasetVersion': version.version_label if version else (
+                session.dataset_version if session else None
+            ),
+            'pareto': {
+                'available': False,
+                'totalAtRiskCapitalVnd': 0.0,
+                'items': [],
+            },
+            'priorityMatrix': {
+                'available': False,
+                'items': [],
+            },
+            'salesTrend': {
+                'available': False,
+                'points': [],
+            },
+        }
+        if session is None:
+            return payload
+
+        analysis = (
+            CapitalExposureAnalysisRecord.objects.filter(
+                merchant_id=f'workspace:{workspace_id}',
+                dataset_version=f'session:{session.id}',
+                status='COMPLETED',
+            )
+            .only('analysis_id')
+            .order_by('-created_at')
+            .first()
+        )
+        if analysis:
+            at_risk = analysis.items.filter(
+                slow_moving_risk_class__in=('CRITICAL', 'HIGH_RISK'),
+            )
+            total_at_risk = float(at_risk.aggregate(total=Sum('capital_exposure'))['total'] or 0.0)
+            pareto_rows = list(
+                at_risk.order_by('-capital_exposure', 'sku').values(
+                    'sku', 'product_name', 'capital_exposure',
+                    'slow_moving_risk_class', 'aging_days',
+                )[:10]
+            )
+            cumulative = 0.0
+            pareto_items = []
+            for row in pareto_rows:
+                capital = cls._as_non_negative_float(row['capital_exposure'])
+                cumulative += capital
+                pareto_items.append({
+                    'sku': row['sku'],
+                    'name': row['product_name'] or row['sku'],
+                    'capitalExposureVnd': capital,
+                    'riskClass': row['slow_moving_risk_class'],
+                    'daysInInventory': int(row['aging_days'] or 0),
+                    'cumulativePct': round((cumulative / total_at_risk) * 100, 1)
+                    if total_at_risk else 0.0,
+                })
+            payload['pareto'] = {
+                'available': bool(pareto_items),
+                'totalAtRiskCapitalVnd': total_at_risk,
+                'items': pareto_items,
+            }
+
+            # Twenty-four points are enough to reveal the action quadrant and
+            # keep the chart readable on a laptop. Ordering uses an indexed,
+            # risk-weighted metric rather than shipping every SKU to the UI.
+            matrix_rows = list(
+                analysis.items.order_by('-risk_weighted_exposure', 'sku').values(
+                    'sku', 'product_name', 'capital_exposure', 'aging_days',
+                    'slow_moving_risk_class', 'risk_probability',
+                    'risk_weighted_exposure',
+                )[:24]
+            )
+            payload['priorityMatrix'] = {
+                'available': bool(matrix_rows),
+                'items': [{
+                    'sku': row['sku'],
+                    'name': row['product_name'] or row['sku'],
+                    'capitalExposureVnd': cls._as_non_negative_float(row['capital_exposure']),
+                    'daysInInventory': int(row['aging_days'] or 0),
+                    'riskClass': row['slow_moving_risk_class'],
+                    'riskProbability': cls._as_non_negative_float(row['risk_probability']),
+                    'riskWeightedExposureVnd': cls._as_non_negative_float(row['risk_weighted_exposure']),
+                } for row in matrix_rows],
+            }
+
+        # Order lineage is stamped during import, which lets this aggregation
+        # show only the current dataset rather than another tenant's history.
+        weekly_desc = list(
+            Order.objects.filter(
+                data__lineage__session_id=str(session.id),
+                created_at__isnull=False,
+            )
+            .annotate(week=TruncWeek('created_at'))
+            .values('week')
+            .annotate(
+                units_sold=Sum('items__quantity'),
+                order_count=Count('id', distinct=True),
+            )
+            .order_by('-week')[:12]
+        )
+        weekly_rows = list(reversed(weekly_desc))
+        if len(weekly_rows) >= 2:
+            by_week = {
+                (row['week'].date() if hasattr(row['week'], 'date') else row['week']): {
+                    'units': float(row['units_sold'] or 0.0),
+                    'orders': int(row['order_count'] or 0),
+                }
+                for row in weekly_rows
+                if row.get('week')
+            }
+            points = []
+            start = min(by_week)
+            end = max(by_week)
+            cursor = start
+            while cursor <= end and len(points) < 12:
+                values = by_week.get(cursor, {'units': 0.0, 'orders': 0})
+                rolling_units = [point['unitsSold'] for point in points[-3:]]
+                rolling_units.append(values['units'])
+                points.append({
+                    'week': cursor.isoformat(),
+                    'unitsSold': round(values['units'], 1),
+                    'orderCount': values['orders'],
+                    'movingAverage': round(sum(rolling_units) / len(rolling_units), 1),
+                })
+                cursor += timedelta(days=7)
+            payload['salesTrend'] = {
+                'available': len(points) >= 2,
+                'points': points,
+            }
+
+        return payload
 
     @classmethod
     def _calculate_executive_summary(cls, workspace_id: int) -> dict:

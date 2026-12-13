@@ -289,35 +289,69 @@
 
   </div>
 
-  <div data-motion="panel" class="grid grid-cols-1 xl:grid-cols-2 gap-6">
-    <section class="bg-white border border-slate-200 p-6 rounded-2xl shadow-xs space-y-4">
-      <div class="flex flex-col gap-1 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 class="font-bold text-sm text-slate-900 uppercase tracking-wider">Giá trị vốn theo mức rủi ro</h3>
-          <p class="mt-0.5 text-xs text-slate-500">So sánh giá trị tồn kho giữa bốn cấp độ rủi ro; chọn biểu đồ để mở phân tích vốn.</p>
-        </div>
-        <span class="text-xs font-medium text-slate-400">Theo giá trị vốn</span>
+  <!-- Compact analysis board: one chart surface, four focused lenses. This
+       avoids turning the executive page into a long stack of charts. -->
+  <section data-motion="panel" class="bg-white border border-slate-200 p-5 sm:p-6 rounded-2xl shadow-xs space-y-4">
+    <div class="flex flex-col gap-3 border-b border-slate-100 pb-3 lg:flex-row lg:items-start lg:justify-between">
+      <div>
+        <h3 class="font-bold text-sm text-slate-900 tracking-wide">Phân tích ưu tiên</h3>
+        <p class="mt-0.5 text-xs text-slate-500">Chọn một góc nhìn để biết vốn đang tập trung ở đâu, sức bán đang đổi ra sao và SKU nào cần xử lý trước.</p>
       </div>
-      <div *ngIf="hasRiskCapitalChartData; else noRiskCapitalChart" #riskCapitalChartRef class="h-72 w-full"></div>
-      <ng-template #noRiskCapitalChart>
-        <p class="py-12 text-center text-xs text-slate-500">Chưa có giá trị vốn để lập biểu đồ phân bổ.</p>
-      </ng-template>
-    </section>
+      <div class="flex flex-wrap gap-1.5 lg:justify-end">
+        <button type="button" (click)="selectInsight('pareto')"
+          class="insight-tab" [class.insight-tab-active]="selectedInsight === 'pareto'">
+          Pareto vốn rủi ro
+        </button>
+        <button type="button" (click)="selectInsight('trend')"
+          class="insight-tab" [class.insight-tab-active]="selectedInsight === 'trend'">
+          Sức bán theo tuần
+        </button>
+        <button type="button" (click)="selectInsight('matrix')"
+          class="insight-tab" [class.insight-tab-active]="selectedInsight === 'matrix'">
+          Ma trận ưu tiên
+        </button>
+        <button type="button" (click)="selectInsight('capital')"
+          class="insight-tab" [class.insight-tab-active]="selectedInsight === 'capital'">
+          Vốn theo mức rủi ro
+        </button>
+      </div>
+    </div>
 
-    <section class="bg-white border border-slate-200 p-6 rounded-2xl shadow-xs space-y-4">
-      <div class="flex flex-col gap-1 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 class="font-bold text-sm text-slate-900 uppercase tracking-wider">SKU ưu tiên theo giá trị vốn rủi ro</h3>
-          <p class="mt-0.5 text-xs text-slate-500">Xếp hạng theo giá trị vốn ước tính; chọn một cột để mở đánh giá SKU.</p>
-        </div>
-        <span class="text-xs font-medium text-slate-400">Tối đa 5 SKU</span>
+    <div *ngIf="visualsLoading" class="insight-chart-surface flex items-center justify-center" role="status">
+      <span class="h-5 w-5 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin"></span>
+      <span class="ml-2 text-xs font-medium text-slate-500">Đang dựng biểu đồ ưu tiên</span>
+    </div>
+
+    <p *ngIf="!visualsLoading && visualsError" class="insight-chart-surface flex items-center justify-center px-6 text-center text-xs text-slate-500">
+      {{ visualsError }}
+    </p>
+
+    <ng-container *ngIf="!visualsLoading && !visualsError" [ngSwitch]="selectedInsight">
+      <div *ngSwitchCase="'pareto'" class="space-y-2">
+        <p class="text-xs text-slate-500">Top SKU theo vốn rủi ro; đường thể hiện tỷ trọng vốn lũy kế. Nhấp vào cột để xem SKU.</p>
+        <div *ngIf="hasParetoData; else noParetoData" #paretoChartRef class="insight-chart-surface w-full"></div>
+        <ng-template #noParetoData><p class="insight-chart-surface flex items-center justify-center px-6 text-center text-xs text-slate-500">Hoàn tất đánh giá vốn để xem mức độ tập trung của vốn rủi ro.</p></ng-template>
       </div>
-      <div *ngIf="topRiskChartData.length; else noPriorityChart" #priorityChartRef class="h-72 w-full"></div>
-      <ng-template #noPriorityChart>
-        <p class="py-12 text-center text-xs text-slate-500">Chưa có đủ dữ liệu vốn để lập xếp hạng ưu tiên.</p>
-      </ng-template>
-    </section>
-  </div>
+
+      <div *ngSwitchCase="'trend'" class="space-y-2">
+        <p class="text-xs text-slate-500">Cột là số lượng bán thực tế từng tuần; đường là trung bình trượt 4 tuần, không phải dự báo.</p>
+        <div *ngIf="hasSalesTrendData; else noSalesTrendData" #salesTrendChartRef class="insight-chart-surface w-full"></div>
+        <ng-template #noSalesTrendData><p class="insight-chart-surface flex items-center justify-center px-6 text-center text-xs text-slate-500">Cần ít nhất hai tuần giao dịch hợp lệ để hiển thị xu hướng bán.</p></ng-template>
+      </div>
+
+      <div *ngSwitchCase="'matrix'" class="space-y-2">
+        <p class="text-xs text-slate-500">Góc trên bên phải là SKU vừa nằm lâu vừa chiếm nhiều vốn. Hiển thị tối đa 24 SKU ưu tiên để biểu đồ dễ đọc.</p>
+        <div *ngIf="hasPriorityMatrixData; else noPriorityMatrixData" #priorityMatrixChartRef class="insight-chart-surface w-full"></div>
+        <ng-template #noPriorityMatrixData><p class="insight-chart-surface flex items-center justify-center px-6 text-center text-xs text-slate-500">Hoàn tất đánh giá vốn để xác định vị trí ưu tiên của từng SKU.</p></ng-template>
+      </div>
+
+      <div *ngSwitchCase="'capital'" class="space-y-2">
+        <p class="text-xs text-slate-500">So sánh giá trị vốn tồn kho theo từng mức rủi ro. Nhấp vào biểu đồ để mở phần tác động vốn.</p>
+        <div *ngIf="hasRiskCapitalChartData; else noRiskCapitalChart" #riskCapitalChartRef class="insight-chart-surface w-full"></div>
+        <ng-template #noRiskCapitalChart><p class="insight-chart-surface flex items-center justify-center px-6 text-center text-xs text-slate-500">Chưa có giá trị vốn để lập biểu đồ phân bổ.</p></ng-template>
+      </div>
+    </ng-container>
+  </section>
 
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <!-- 6. SẢN PHẨM ƯU TIÊN XỬ LÝ HÔM NAY                                  -->

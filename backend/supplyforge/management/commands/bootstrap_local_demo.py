@@ -22,6 +22,8 @@ from supplyforge.models import (
     DatasetVersion,
     DecisionRecord,
     IngestionSession,
+    Order,
+    OrderItem,
     Product,
     SlowMovingRiskAssessment,
     User,
@@ -107,6 +109,7 @@ class Command(BaseCommand):
 
             self._ensure_dataset_version(session=session, workspace=workspace)
             self._ensure_capital_read_model(session=session, workspace=workspace)
+            self._ensure_demo_sales_history(session=session, user=user)
             if not DecisionRecord.objects.filter(workspace_id=workspace.id).exists():
                 AutoDecisionGeneratorService.generate_decisions_from_assessments(
                     workspace_id=workspace.id,
@@ -221,6 +224,62 @@ class Command(BaseCommand):
             'status', 'total_rows', 'unique_sku_count', 'canonical_sku_count',
             'readiness_status', 'final_readiness_status', 'updated_at',
         ])
+
+    def _ensure_demo_sales_history(self, *, session: IngestionSession, user: User) -> None:
+        """Seed twelve weeks of real local order rows for the trend chart.
+
+        These rows are deliberately tagged with the demo session lineage. The
+        dashboard uses that tag, so the example can never mix into a real
+        user's import and still exercises the exact aggregation path used in
+        production.
+        """
+        session_id = str(session.id)
+        if Order.objects.filter(data__lineage__session_id=session_id).exists():
+            return
+
+        now = timezone.now()
+        product_prices = {
+            'SKU-4001': 185000,
+            'SKU-4002': 149000,
+            'SKU-3001': 69000,
+            'SKU-2001': 275000,
+        }
+        weekly_quantities = [22, 25, 19, 28, 31, 27, 34, 29, 38, 35, 42, 40]
+        orders = []
+        items = []
+        for week_index, base_quantity in enumerate(weekly_quantities):
+            order = Order(
+                id=f'demo-week-{week_index:013d}',
+                user_id=str(user.id),
+                order_id=f'LOCAL-DEMO-W{week_index + 1:02d}',
+                platform='Local demo',
+                amount=0,
+                status='COMPLETED',
+                demand_eligibility_verified=True,
+                created_at=now - timedelta(days=(len(weekly_quantities) - week_index) * 7 - 2),
+                updated_at=now,
+                data={'lineage': {'session_id': session_id, 'source': 'LOCAL_DEMO'}},
+            )
+            sku_quantities = [
+                ('SKU-4001', base_quantity),
+                ('SKU-4002', max(1, base_quantity // 2)),
+                ('SKU-3001', max(1, base_quantity // 3)),
+            ]
+            if week_index % 3 == 0:
+                sku_quantities.append(('SKU-2001', max(1, base_quantity // 5)))
+            order.amount = sum(product_prices[sku] * quantity for sku, quantity in sku_quantities)
+            orders.append(order)
+            items.extend(OrderItem(
+                order=order,
+                sku=sku,
+                product_name=sku,
+                quantity=quantity,
+                price=product_prices[sku],
+                cost=product_prices[sku] * .65,
+            ) for sku, quantity in sku_quantities)
+
+        Order.objects.bulk_create(orders, batch_size=50)
+        OrderItem.objects.bulk_create(items, batch_size=100)
 
     def _ensure_dataset_version(self, *, session: IngestionSession, workspace: Workspace) -> None:
         assessments = list(SlowMovingRiskAssessment.objects.filter(session=session))

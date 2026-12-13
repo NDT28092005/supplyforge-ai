@@ -44,6 +44,49 @@
   white-space: nowrap;
 }
 
+/* The insight board deliberately keeps a single chart surface. Users switch
+   the question they are asking instead of scrolling through four charts. */
+.insight-chart-surface {
+  height: 18rem;
+}
+
+.insight-tab {
+  min-height: 2.125rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.625rem;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+  padding: 0.5rem 0.625rem;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.insight-tab:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.insight-tab:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+}
+
+.insight-tab-active,
+.insight-tab-active:hover {
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #3730a3;
+}
+
+@media (max-width: 639px) {
+  .insight-chart-surface {
+    height: 16rem;
+  }
+}
+
 /* Skeleton shimmer animation */
 @keyframes shimmer {
   0% {
