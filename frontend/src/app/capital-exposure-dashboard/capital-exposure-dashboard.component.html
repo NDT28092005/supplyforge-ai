@@ -164,34 +164,34 @@
 
     <!-- Thanh lọc & Công cụ nâng cao (SEARCH-001, FILTER-001, SORT-001, EXPORT-001) -->
     <div class="space-y-4 border-b border-slate-100 pb-4">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+      <div class="flex flex-col md:flex-row md:items-start justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
           <button (click)="setFilter('')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer"
+            class="max-w-full min-h-9 px-3 py-1.5 rounded-lg text-left text-xs font-semibold leading-4 transition-all cursor-pointer"
             [ngClass]="selectedRiskFilter === '' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'">
             Tất cả ({{ totalCount }})
           </button>
 
           <button (click)="setFilter('AT_RISK')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border"
+            class="max-w-full min-h-9 px-3 py-1.5 rounded-lg text-left text-xs font-semibold leading-4 transition-all cursor-pointer border"
             [ngClass]="selectedRiskFilter === 'AT_RISK' ? 'bg-red-700 text-white border-red-700' : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'">
             Vốn rủi ro cao trở lên ({{ highRiskCount }})
           </button>
 
           <button (click)="setFilter('CRITICAL')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border"
+            class="max-w-full min-h-9 px-3 py-1.5 rounded-lg text-left text-xs font-semibold leading-4 transition-all cursor-pointer border"
             [ngClass]="selectedRiskFilter === 'CRITICAL' ? 'bg-rose-900 text-white border-rose-900' : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'">
             Vốn rủi ro rất cao ({{ criticalCount }})
           </button>
 
           <button (click)="setFilter('MEDIUM_RISK')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border"
+            class="max-w-full min-h-9 px-3 py-1.5 rounded-lg text-left text-xs font-semibold leading-4 transition-all cursor-pointer border"
             [ngClass]="selectedRiskFilter === 'MEDIUM_RISK' ? 'bg-amber-700 text-white border-amber-700' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'">
             Vốn cần theo dõi ({{ watchCount }})
           </button>
 
           <button (click)="setFilter('LOW_RISK')"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border"
+            class="max-w-full min-h-9 px-3 py-1.5 rounded-lg text-left text-xs font-semibold leading-4 transition-all cursor-pointer border"
             [ngClass]="selectedRiskFilter === 'LOW_RISK' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'">
             Vốn an toàn ({{ safeCount }})
           </button>

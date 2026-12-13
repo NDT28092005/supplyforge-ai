@@ -4,6 +4,46 @@
   display: block;
 }
 
+/* Five metrics describe one comparison set. Reserve the same text tracks in
+   every card so a two-line label never pushes its number or note lower. */
+.executive-kpi-card {
+  display: grid;
+  grid-template-rows: 2.5rem minmax(2rem, auto) 1.25rem;
+  gap: 0.5rem;
+  height: 100%;
+  min-width: 0;
+}
+
+.executive-kpi-label {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25rem;
+}
+
+.executive-kpi-value {
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(1.25rem, 1.55vw, 1.5rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.executive-kpi-meta {
+  min-width: 0;
+  line-height: 1.25rem;
+}
+
+.executive-kpi-meta > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Skeleton shimmer animation */
 @keyframes shimmer {
   0% {
