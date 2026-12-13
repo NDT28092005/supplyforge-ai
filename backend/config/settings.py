@@ -23,6 +23,14 @@ elif (BASE_DIR.parent / f'.env.{APP_ENV}').exists():
 load_dotenv(BASE_DIR / '.env')
 load_dotenv(BASE_DIR.parent / '.env')
 
+# A downloaded Docker package is a self-contained local workspace.  This
+# switch intentionally never applies to staging/production: it only removes
+# the need for SMTP/OAuth during an offline/local evaluation of the product.
+SUPPLYFORGE_LOCAL_MODE = (
+    not IS_DEPLOYED
+    and os.getenv('SUPPLYFORGE_LOCAL_MODE', 'false').lower() in {'1', 'true', 'yes'}
+)
+
 # App Versioning
 VERSION_FILE = BASE_DIR.parent / 'VERSION'
 if VERSION_FILE.exists():

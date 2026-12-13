@@ -5,7 +5,6 @@ import { Router, RouterModule } from '@angular/router';
 
 import { HeaderComponent } from './header/header.component';
 import { SidebarComponent } from './sidebar/sidebar.component';
-import { LoginModalComponent } from './login-modal/login-modal.component';
 import { CopilotWidgetComponent } from './copilot-widget/copilot-widget.component';
 
 import { ApiService } from './api.service';
@@ -22,7 +21,6 @@ import { DashboardStateService } from './core/state/dashboard-state.service';
     RouterModule,
     HeaderComponent,
     SidebarComponent,
-    LoginModalComponent,
     CopilotWidgetComponent
   ],
   templateUrl: './app.component.html',
@@ -31,8 +29,7 @@ import { DashboardStateService } from './core/state/dashboard-state.service';
 export class AppComponent implements OnInit {
   title = 'SupplyForge AI';
 
-  // Auth & Modal State
-  isLoginOpen = false;
+  // Auth state
   requiresPhone = false;
   tempPhoneUser = { tempUserId: '', email: '', name: '', picture: '' };
   phoneNumberInput = '';
@@ -224,16 +221,6 @@ export class AppComponent implements OnInit {
     this.router.navigate(['/auth']);
   }
 
-  closeLoginModal(): void {
-    this.isLoginOpen = false;
-  }
-
-  handleLoginSuccess(user: any): void {
-    this.authService.setCurrentUser(user);
-    this.isLoginOpen = false;
-    this.router.navigate(['/app/dashboard']);
-  }
-
   performLogout(): void {
     this.authService.clearToken();
     this.dashboardState.reset();
@@ -242,7 +229,7 @@ export class AppComponent implements OnInit {
   }
 
   performDemoLogin(): void {
-    this.apiService.loginUser('demo@supplyforge.ai', 'demo123').subscribe({
+    this.apiService.loginUser('demo@supplyforge.local', 'demo123').subscribe({
       next: (res: any) => {
         const token = res?.access_token || res?.token;
         if (token) {
@@ -252,9 +239,9 @@ export class AppComponent implements OnInit {
       },
       error: (err) => {
         console.error('Demo login error:', err);
-        // Fallback for offline demo
-        this.authService.setToken('demo_token_fallback');
-        this.router.navigate(['/app/dashboard']);
+        // A fake token would make the dashboard look broken. The seeded local
+        // account is the only valid path into the demonstration workspace.
+        this.router.navigate(['/auth']);
       }
     });
   }

@@ -18,6 +18,7 @@ $ProjectDir = $PSScriptRoot
 $EnvFile = Join-Path $ProjectDir '.env'
 $BackendEnvFile = Join-Path $ProjectDir 'backend\.env'
 $FrontendUrl = 'http://localhost:4200'
+$FrontendAppUrl = "$FrontendUrl/#/auth?localDemo=1"
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Write-Info([string]$Message) {
@@ -108,6 +109,8 @@ NEXT_PUBLIC_API_URL=http://localhost:8080
 NEXT_PUBLIC_WORKSPACE_ID=1
 STORAGE_BACKEND=local
 GEMINI_ENABLED=false
+GOOGLE_OAUTH_ENABLED=false
+SUPPLYFORGE_LOCAL_MODE=true
 "@
     Write-TextFile $EnvFile $content
 }
@@ -169,6 +172,9 @@ function Prepare-Configuration {
         Set-EnvValue 'FRONTEND_PORT' '4200' $EnvFile
         Set-EnvValue 'BACKEND_PORT' '8080' $EnvFile
         Set-EnvValue 'CORS_ALLOWED_ORIGINS' 'http://localhost:4200' $EnvFile
+        Set-EnvValue 'GEMINI_ENABLED' 'false' $EnvFile
+        Set-EnvValue 'GOOGLE_OAUTH_ENABLED' 'false' $EnvFile
+        Set-EnvValue 'SUPPLYFORGE_LOCAL_MODE' 'true' $EnvFile
 
         if (Test-PlaceholderValue 'DJANGO_SECRET_KEY') {
             Set-EnvValue 'DJANGO_SECRET_KEY' (New-RandomHex) $EnvFile
@@ -224,9 +230,9 @@ function Start-SupplyForge {
     }
     Wait-UntilReady
     if ($env:SUPPLYFORGE_NO_BROWSER -ne '1') {
-        Start-Process $FrontendUrl
+        Start-Process $FrontendAppUrl
     }
-    Write-Host "`nMở ứng dụng: $FrontendUrl"
+    Write-Host "`nMở dashboard minh họa: $FrontendAppUrl"
     Write-Host 'Xem trạng thái: docker compose ps'
 }
 

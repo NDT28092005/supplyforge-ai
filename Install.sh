@@ -12,6 +12,7 @@ readonly PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly ENV_FILE="${PROJECT_DIR}/.env"
 readonly BACKEND_ENV_FILE="${PROJECT_DIR}/backend/.env"
 readonly FRONTEND_URL="http://localhost:4200"
+readonly FRONTEND_APP_URL="${FRONTEND_URL}/#/auth?localDemo=1"
 
 if [[ -t 1 ]]; then
   readonly BLUE='\033[0;34m'
@@ -73,6 +74,8 @@ NEXT_PUBLIC_API_URL=http://localhost:8080
 NEXT_PUBLIC_WORKSPACE_ID=1
 STORAGE_BACKEND=local
 GEMINI_ENABLED=false
+GOOGLE_OAUTH_ENABLED=false
+SUPPLYFORGE_LOCAL_MODE=true
 EOF
   chmod 600 "${ENV_FILE}"
 }
@@ -121,6 +124,9 @@ prepare_configuration() {
     set_env_value "FRONTEND_PORT" "4200" "${ENV_FILE}"
     set_env_value "BACKEND_PORT" "8080" "${ENV_FILE}"
     set_env_value "CORS_ALLOWED_ORIGINS" "http://localhost:4200" "${ENV_FILE}"
+    set_env_value "GEMINI_ENABLED" "false" "${ENV_FILE}"
+    set_env_value "GOOGLE_OAUTH_ENABLED" "false" "${ENV_FILE}"
+    set_env_value "SUPPLYFORGE_LOCAL_MODE" "true" "${ENV_FILE}"
     if value_is_placeholder "DJANGO_SECRET_KEY"; then
       set_env_value "DJANGO_SECRET_KEY" "$(random_hex)" "${ENV_FILE}"
     fi
@@ -164,9 +170,9 @@ open_browser() {
     return 0
   fi
   if command -v xdg-open >/dev/null 2>&1; then
-    xdg-open "${FRONTEND_URL}" >/dev/null 2>&1 &
+    xdg-open "${FRONTEND_APP_URL}" >/dev/null 2>&1 &
   elif command -v open >/dev/null 2>&1; then
-    open "${FRONTEND_URL}" >/dev/null 2>&1 &
+    open "${FRONTEND_APP_URL}" >/dev/null 2>&1 &
   fi
 }
 
@@ -180,7 +186,7 @@ start_stack() {
   )
   wait_until_ready
   open_browser
-  printf '\n%s\n' "Mở ứng dụng: ${FRONTEND_URL}"
+  printf '\n%s\n' "Mở dashboard minh họa: ${FRONTEND_APP_URL}"
   printf '%s\n' "Xem trạng thái: docker compose ps"
 }
 

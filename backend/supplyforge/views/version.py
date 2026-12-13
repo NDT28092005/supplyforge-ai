@@ -48,4 +48,16 @@ def get_version_info(request):
                 "clients should migrate new integrations to v2."
             ),
         },
+        # Public capability flags only.  Secrets are never included here.
+        "runtime": {
+            "local_mode": bool(getattr(settings, 'SUPPLYFORGE_LOCAL_MODE', False)),
+            "google_oauth_enabled": bool(
+                settings.SUPPLYFORGE['google_oauth']['enabled']
+                and settings.SUPPLYFORGE['google_oauth']['client_id']
+            ),
+            "google_client_id": (
+                settings.SUPPLYFORGE['google_oauth']['client_id']
+                if settings.SUPPLYFORGE['google_oauth']['enabled'] else ''
+            ),
+        },
     }, status=200)

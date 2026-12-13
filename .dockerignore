@@ -9,6 +9,8 @@
 **/__pycache__/
 **/*.py[cod]
 .venv/
+**/.venv/
+backend/.venv/
 venv/
 env/
 node_modules/
@@ -33,11 +35,22 @@ predictions/
 *.log
 backend/media/
 backend/staticfiles/
+backend/uploads/
+backend/data/
+backend/reports/
+backend/tmp/
+backend/db.sqlite3
 
 # Unrelated deliverables
 notebooks/
 docs/
 ops/
+infra/
+reports_NCKH/
+prototype_nckh_dss/
+models/
+data.zip
+online_retail_II.xlsx
 test-data/
 skills/
 tasks/

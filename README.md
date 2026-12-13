@@ -70,7 +70,7 @@ Trên Linux/macOS hoặc WSL, sau khi tải mã nguồn về, chạy:
 ```
 
 File này tự tạo cấu hình local ở lần đầu, dựng toàn bộ Docker stack và mở
-`http://localhost:4200`. Không cần chạy `npm`, môi trường ảo Python hay
+dashboard minh hoạ. Không cần chạy `npm`, môi trường ảo Python hay
 `manage.py migrate` riêng lẻ.
 
 Khi đã có bản cập nhật trên GitHub, chỉ cần chạy:
@@ -92,7 +92,46 @@ PowerShell -ExecutionPolicy Bypass -File .\Install.ps1
 
 Lần sau, chạy `Install.bat update` (hoặc `./Install.ps1 update`) để tải code
 mới rồi tự build/chạy lại Docker. `Install.bat stop` dừng hệ thống nhưng vẫn
-giữ toàn bộ dữ liệu. Docker Desktop là yêu cầu duy nhất trên Windows.
+giữ toàn bộ dữ liệu. Docker Desktop là yêu cầu để chạy; cài thêm Git chỉ khi
+muốn dùng lệnh `update`.
+
+### Khi cài bằng Install.sh / Install.bat
+
+Lần khởi động đầu tiên, hệ thống tự tạo database riêng trên chính máy đó và
+mở thẳng dashboard với dữ liệu minh hoạ. Dữ liệu này chỉ nằm cục bộ, không
+chia sẻ với máy khác hay với tác giả dự án.
+
+- Nút **Mở dashboard dữ liệu mẫu** đăng nhập vào không gian minh hoạ nếu người
+  dùng quay lại màn hình đăng nhập.
+- Muốn dùng dữ liệu riêng: đăng xuất, chọn **Tạo tài khoản**, sau đó nhập CSV.
+  Trong chế độ local, tài khoản được kích hoạt ngay, không yêu cầu SMTP/email.
+- Google Login, gửi email thật và Gemini được tắt trong bản cài local để không
+  yêu cầu hoặc làm lộ secret. Ánh xạ cột vẫn dùng rule nội bộ và người dùng vẫn
+  có thể chỉnh lại trước khi nhập dữ liệu.
+
+Tài khoản minh hoạ local (chỉ dùng khi cần đăng nhập lại):
+
+```text
+Email: demo@supplyforge.local
+Mật khẩu: demo123
+```
+
+### Hạ tầng cần có cho bản Docker local
+
+| Thành phần | Mức tối thiểu để xem demo | Khuyến nghị để nhập CSV lớn / trình diễn |
+| --- | --- | --- |
+| Hệ điều hành | Windows 10/11 64-bit có WSL 2, hoặc Ubuntu 22.04+ 64-bit | Windows 11 hoặc Ubuntu 22.04+/24.04 64-bit |
+| CPU | 4 lõi logic | 8 lõi logic |
+| RAM máy | 12 GB | 16 GB trở lên |
+| Docker cấp cho ứng dụng | 8 GB RAM | 10–12 GB RAM |
+| Dung lượng trống | 20 GB | 30 GB trở lên, cộng dung lượng CSV/dữ liệu nhập |
+| Mạng lần cài đầu | Internet ổn định để tải Docker image và gói ML | Băng thông tốt; các lần chạy sau dùng cache local |
+| Cổng mạng | 4200 và 8080 chưa bị phần mềm khác chiếm | Tương tự |
+
+Stack local chạy MySQL, Redis, backend và ba worker xử lý dữ liệu/ML/quyết
+định. Khi vừa khởi động, các worker cùng nạp thư viện phân tích nên máy 8 GB
+RAM có thể vẫn mở được demo nhưng dễ chậm hoặc thiếu bộ nhớ khi import file
+lớn. Không cần cài Node.js, Python, MySQL hay Redis trên máy host.
 
 Phần dưới đây chỉ dành cho trường hợp cần chạy Docker thủ công để chẩn đoán:
 

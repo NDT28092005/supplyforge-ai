@@ -28,6 +28,9 @@ export class AuthPageComponent implements OnInit {
   registeredEmail = '';
   verificationCode = '';
   devVerificationCode = '';
+  localMode = false;
+  googleLoginEnabled = false;
+  private googleClientId = '';
 
   resetEmail = '';
   resetCode = '';
@@ -72,6 +75,28 @@ export class AuthPageComponent implements OnInit {
     } else {
       this.activeTab = this.initialTab;
     }
+
+    const openLocalDemo = this.route.snapshot.queryParams['localDemo'] === '1';
+    this.apiService.getRuntimeConfiguration().subscribe({
+      next: (config: any) => {
+        const runtime = config?.runtime || {};
+        this.localMode = runtime.local_mode === true;
+        this.googleLoginEnabled = runtime.google_oauth_enabled === true;
+        this.googleClientId = runtime.google_client_id || '';
+
+        // The installer uses this URL only for a fresh local run.  It reaches
+        // the populated demonstration workspace without exposing credentials
+        // or requiring an external sign-in provider.
+        if (openLocalDemo && this.localMode) {
+          this.onDemoLogin();
+        }
+      },
+      error: () => {
+        // Local email/password sign-in remains usable if the optional
+        // capability endpoint is temporarily unavailable.
+        this.googleLoginEnabled = false;
+      }
+    });
   }
 
   switchTab(tab: 'login' | 'register' | 'verify' | 'forgot_password' | 'reset_password'): void {
@@ -168,6 +193,10 @@ export class AuthPageComponent implements OnInit {
     ).subscribe({
       next: (res: any) => {
         this.loading = false;
+        if (res.email_verification_required === false) {
+          this.signInNewLocalUser();
+          return;
+        }
         this.registeredEmail = this.registerForm.email;
         this.devVerificationCode = res.verification_code || '';
         this.successMessage = res.message || 'Đăng ký thành công! Vui lòng kiểm tra mã xác thực email.';
@@ -248,7 +277,7 @@ export class AuthPageComponent implements OnInit {
 
   onDemoLogin(): void {
     this.authService.rememberPostLoginRedirect(this.returnUrl);
-    this.apiService.loginUser('demo@supplyforge.ai', 'demo123').subscribe({
+    this.apiService.loginUser('demo@supplyforge.local', 'demo123').subscribe({
       next: (res: any) => {
         const token = res.access_token || res.token;
         if (token) {
@@ -258,18 +287,21 @@ export class AuthPageComponent implements OnInit {
         this.router.navigateByUrl(this.returnUrl);
       },
       error: () => {
-        this.demoLogin.emit();
-        this.router.navigateByUrl(this.returnUrl);
+        this.errorMessage = 'Không thể mở dữ liệu mẫu. Hãy chờ hệ thống khởi tạo xong rồi thử lại.';
       }
     });
   }
 
   onGoogleLogin(): void {
+    if (!this.googleLoginEnabled || !this.googleClientId) {
+      this.errorMessage = 'Đăng nhập Google chưa được cấu hình cho môi trường này. Hãy dùng email hoặc dữ liệu mẫu.';
+      return;
+    }
     this.authService.rememberPostLoginRedirect(this.returnUrl);
     const googleWin = window as any;
     if (typeof googleWin !== 'undefined' && googleWin.google?.accounts?.id) {
       googleWin.google.accounts.id.initialize({
-        client_id: '7581962747-uj20trqmtba57s3psahigngcopku3ub3.apps.googleusercontent.com',
+        client_id: this.googleClientId,
         callback: (response: any) => this.handleGoogleCredentialResponse(response)
       });
       googleWin.google.accounts.id.prompt((notification: any) => {
@@ -283,7 +315,7 @@ export class AuthPageComponent implements OnInit {
   }
 
   private triggerGoogleRedirectFallback(): void {
-    const clientId = '7581962747-uj20trqmtba57s3psahigngcopku3ub3.apps.googleusercontent.com';
+    const clientId = this.googleClientId;
     const redirectUri = `${this.apiService.getApiUrl()}/api/auth/google/callback`;
     const scope = 'openid email profile';
     const nonce = 'supplyforge_' + Date.now();
@@ -299,6 +331,28 @@ export class AuthPageComponent implements OnInit {
 
     console.info(`[Google OAuth] Redirecting browser to Google OAuth: ${googleAuthUrl}`);
     window.location.href = googleAuthUrl;
+  }
+
+  private signInNewLocalUser(): void {
+    this.loading = true;
+    this.apiService.loginUser(this.registerForm.email, this.registerForm.password).subscribe({
+      next: (res: any) => {
+        this.loading = false;
+        const token = res.access_token || res.token;
+        if (token) this.authService.setSession(token, res.refresh_token);
+        const userObj = {
+          name: res.user?.name || this.registerForm.fullName || this.registerForm.email.split('@')[0],
+          email: res.user?.email || this.registerForm.email,
+        };
+        this.authService.setCurrentUser(userObj);
+        this.loginSuccess.emit(userObj);
+        this.router.navigateByUrl(this.returnUrl);
+      },
+      error: (err: any) => {
+        this.loading = false;
+        this.errorMessage = err.error?.error || 'Đã tạo tài khoản nhưng chưa thể đăng nhập. Vui lòng thử lại.';
+      }
+    });
   }
 
   private handleGoogleCredentialResponse(response: any): void {

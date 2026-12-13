@@ -47,6 +47,10 @@ export class ApiService {
     return this.http.get(`${this.apiUrl}/api/v1/ping`);
   }
 
+  getRuntimeConfiguration(): Observable<any> {
+    return this.http.get(`${this.apiUrl}/api/v1/version`);
+  }
+
   checkData(): Observable<any> {
     return this.http.get(`${this.apiUrl}/api/v1/data/check`);
   }

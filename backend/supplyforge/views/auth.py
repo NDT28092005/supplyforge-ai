@@ -396,9 +396,12 @@ def register_user(request):
                 "code": "DUPLICATE_PHONE"
             }, status=400)
 
-        # 5. Generate a high-entropy, single-use verification token.
-        verification_code = generate_verification_token()
-        expires_at = timezone.now() + datetime.timedelta(hours=24)
+        # A self-contained local install has no mail provider by design.  It
+        # may create a workspace directly on that machine, while hosted
+        # environments preserve the full verification gate.
+        local_mode = bool(getattr(settings, 'SUPPLYFORGE_LOCAL_MODE', False))
+        verification_code = None if local_mode else generate_verification_token()
+        expires_at = None if local_mode else timezone.now() + datetime.timedelta(hours=24)
         display_name = shop_name or email
 
         user = User.objects.create(
@@ -406,8 +409,8 @@ def register_user(request):
             password_hash=make_password(password),
             display_name=display_name,
             phone=phone if phone else None,
-            status=User.STATUS_PENDING,
-            is_email_verified=False,
+            status=User.STATUS_ACTIVE if local_mode else User.STATUS_PENDING,
+            is_email_verified=local_mode,
             email_verification_code=verification_code,
             email_verification_expires_at=expires_at
         )
@@ -417,11 +420,20 @@ def register_user(request):
         except Exception as odoo_err:
             logger.warning(f"[Odoo Sync Warning] Failed to sync user on register: {odoo_err}")
 
-        # Send professional verification email asynchronously
-        send_verification_email_async(email, display_name, verification_code)
+        if not local_mode:
+            # Send professional verification email asynchronously.  This is
+            # intentionally skipped for a local Docker workspace because no
+            # external SMTP credential is present there.
+            send_verification_email_async(email, display_name, verification_code)
 
         return JsonResponse({
-            "message": "Đăng ký tài khoản thành công. Vui lòng kiểm tra mã xác thực email.",
+            "message": (
+                "Đã tạo không gian làm việc trên máy này. Bạn có thể đăng nhập ngay."
+                if local_mode else
+                "Đăng ký tài khoản thành công. Vui lòng kiểm tra mã xác thực email."
+            ),
+            "email_verification_required": not local_mode,
+            "local_mode": local_mode,
             "user": {
                 "id": f"u_{user.id}",
                 "email": user.email,

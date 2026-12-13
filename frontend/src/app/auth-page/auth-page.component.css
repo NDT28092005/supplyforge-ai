@@ -198,6 +198,17 @@
   background: #e2e8f0;
 }
 
+.local-mode-note {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.625rem;
+  background: #eff6ff;
+  color: #1e3a5f;
+  font-size: 0.775rem;
+  line-height: 1.5;
+}
+
 .auth-divider .text {
   font-size: 0.725rem;
   color: #94a3b8;
