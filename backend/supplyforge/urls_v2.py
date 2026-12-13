@@ -24,5 +24,6 @@ urlpatterns = [
     # Read-only dashboard queries and explicitly queued cache warming.
     path('query/dashboard-summary', views.get_cached_dashboard_summary, name='get_cached_dashboard_summary'),
     path('query/dashboard-visuals', views.get_executive_dashboard_visuals, name='get_executive_dashboard_visuals'),
+    path('query/decision-recovery-flow', views.get_decision_recovery_flow, name='get_decision_recovery_flow'),
     path('query/cache-refresh', views.refresh_workspace_cache, name='refresh_workspace_cache'),
 ]

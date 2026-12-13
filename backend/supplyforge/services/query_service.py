@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from datetime import timedelta
 
 from django.core.cache import cache
-from django.db.models import Count, Sum
+from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import TruncWeek
 
 from supplyforge.models import (
@@ -19,6 +19,8 @@ from supplyforge.models import (
     IngestionSession,
     Order,
     SlowMovingRiskAssessment,
+    ActionPlanRecord,
+    DecisionRecord,
 )
 from supplyforge.services.cache_policy import CachePolicy
 from supplyforge.metrics import record_cache
@@ -446,6 +448,10 @@ class DashboardQueryService:
                 'available': False,
                 'points': [],
             },
+            'riskTrend': {
+                'available': False,
+                'points': [],
+            },
         }
         if session is None:
             return payload
@@ -559,7 +565,143 @@ class DashboardQueryService:
                 'points': points,
             }
 
+        payload['riskTrend'] = cls._risk_trend_for_workspace(workspace_id)
         return payload
+
+    @classmethod
+    def _risk_trend_for_workspace(cls, workspace_id: int) -> dict:
+        """Build a bounded, version-to-version risk trend from gold summaries.
+
+        Each point is a completed import snapshot, never a synthetic time
+        series.  A single snapshot cannot establish a trend, so the frontend
+        receives an explicit unavailable state until at least two valid
+        dataset versions exist.
+        """
+        versions = list(
+            DatasetVersion.objects.filter(
+                workspace_id=workspace_id,
+                status__in=(DatasetVersion.STATUS_ACTIVE, DatasetVersion.STATUS_SUPERSEDED),
+            )
+            .only('version_number', 'version_label', 'data_as_of', 'activated_at', 'manifest_json')
+            .order_by('-version_number')[:8]
+        )
+        points = []
+        for version in reversed(versions):
+            dashboard = ((version.manifest_json or {}).get('gold') or {}).get('dashboard')
+            summary = dashboard.get('summary') if isinstance(dashboard, dict) else None
+            if not dashboard or not dashboard.get('completed') or not isinstance(summary, dict):
+                continue
+            total = int(summary.get('totalSkus') or 0)
+            counts = {
+                'criticalCount': int(summary.get('criticalCount') or 0),
+                'highRiskCount': int(summary.get('highRiskCount') or 0),
+                'mediumRiskCount': int(summary.get('mediumRiskCount') or 0),
+                'lowRiskCount': int(summary.get('lowRiskCount') or 0),
+            }
+            # A trend must never hide a partial aggregate behind a complete
+            # looking stacked bar. Only publish snapshots whose four classes
+            # reconcile to the persisted portfolio total.
+            if (
+                not summary.get('hasData')
+                or total <= 0
+                or any(value < 0 for value in counts.values())
+                or sum(counts.values()) != total
+            ):
+                continue
+            snapshot_at = version.data_as_of or version.activated_at
+            points.append({
+                'version': version.version_label,
+                'versionNumber': version.version_number,
+                'dataAsOf': snapshot_at.isoformat() if snapshot_at else None,
+                'totalSkus': total,
+                **counts,
+            })
+        return {'available': len(points) >= 2, 'points': points}
+
+    @classmethod
+    def get_decision_recovery_flow(cls, workspace_id: int) -> tuple[dict, str]:
+        """Return one reconciled recovery bridge for the active dataset only."""
+        cache_version = CachePolicy.get_workspace_version(workspace_id)
+        cache_key = f"sf:v2:ws:{workspace_id}:v{cache_version}:decision:recovery-flow"
+        try:
+            cached = cache.get(cache_key)
+            if isinstance(cached, dict):
+                record_cache(cache_area='decision_recovery', operation='get', result='hit')
+                return cached, 'HIT'
+        except Exception as exc:
+            logger.warning('Redis read failure for decision recovery flow: %s', exc)
+            record_cache(cache_area='decision_recovery', operation='get', result='error')
+
+        payload = cls._build_decision_recovery_flow(workspace_id)
+        try:
+            cache.set(cache_key, payload, CachePolicy.TTL_DASHBOARD_SUMMARY)
+            record_cache(cache_area='decision_recovery', operation='set', result='miss')
+        except Exception as exc:
+            logger.warning('Redis set failure for decision recovery flow: %s', exc)
+            record_cache(cache_area='decision_recovery', operation='set', result='error')
+        return payload, 'MISS'
+
+    @classmethod
+    def _build_decision_recovery_flow(cls, workspace_id: int) -> dict:
+        """Aggregate persisted decision values without mixing old datasets."""
+        version = cls._active_dataset_version(workspace_id)
+        empty = {
+            'available': False,
+            'datasetVersion': version.version_label if version else None,
+            'eligibleDecisionCount': 0,
+            'capitalAtRiskVnd': 0.0,
+            'expectedRecoveryVnd': 0.0,
+            'residualExposureVnd': 0.0,
+            'actualRecoveryVnd': 0.0,
+            'actualRecoveryPlanCount': 0,
+            'invalidDecisionCount': 0,
+        }
+        if version is None:
+            return empty
+
+        decisions = DecisionRecord.objects.filter(
+            workspace_id=workspace_id,
+            dataset_version=version.version_label,
+            risk_class__in=('CRITICAL', 'HIGH_RISK'),
+        ).exclude(status__in=('REJECTED', 'CANCELLED'))
+        invalid_count = decisions.filter(
+            Q(capital_exposure__lte=0)
+            | Q(expected_recovery_value__lt=0)
+            | Q(expected_recovery_value__gt=F('capital_exposure')),
+        ).count()
+        valid_decisions = decisions.exclude(
+            Q(capital_exposure__lte=0)
+            | Q(expected_recovery_value__lt=0)
+            | Q(expected_recovery_value__gt=F('capital_exposure')),
+        )
+        totals = valid_decisions.aggregate(
+            capital=Sum('capital_exposure'),
+            recovery=Sum('expected_recovery_value'),
+            decision_count=Count('id'),
+        )
+        capital = cls._as_non_negative_float(totals['capital'])
+        recovery = cls._as_non_negative_float(totals['recovery'])
+        actuals = ActionPlanRecord.objects.filter(
+            workspace_id=workspace_id,
+            decision_id__in=valid_decisions.values('decision_id'),
+            status='COMPLETED',
+            actual_recovery_value__isnull=False,
+        ).aggregate(
+            actual=Sum('actual_recovery_value'),
+            plan_count=Count('plan_id'),
+        )
+        eligible_count = int(totals['decision_count'] or 0)
+        return {
+            'available': eligible_count > 0,
+            'datasetVersion': version.version_label,
+            'eligibleDecisionCount': eligible_count,
+            'capitalAtRiskVnd': capital,
+            'expectedRecoveryVnd': recovery,
+            'residualExposureVnd': max(0.0, capital - recovery),
+            'actualRecoveryVnd': cls._as_non_negative_float(actuals['actual']),
+            'actualRecoveryPlanCount': int(actuals['plan_count'] or 0),
+            'invalidDecisionCount': invalid_count,
+        }
 
     @classmethod
     def _calculate_executive_summary(cls, workspace_id: int) -> dict:

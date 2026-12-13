@@ -77,16 +77,25 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     }
   }
 
+  @ViewChild('riskTrendChartRef') set riskTrendRef(ref: ElementRef<HTMLDivElement> | undefined) {
+    if (ref) {
+      this.riskTrendChartRef = ref;
+      setTimeout(() => this.initRiskTrendChart(), 50);
+    }
+  }
+
   donutChartRef!: ElementRef<HTMLDivElement>;
   paretoChartRef!: ElementRef<HTMLDivElement>;
   riskCapitalChartRef!: ElementRef<HTMLDivElement>;
   salesTrendChartRef!: ElementRef<HTMLDivElement>;
   priorityMatrixChartRef!: ElementRef<HTMLDivElement>;
+  riskTrendChartRef!: ElementRef<HTMLDivElement>;
   private donutChartInstance: any = null;
   private paretoChartInstance: any = null;
   private riskCapitalChartInstance: any = null;
   private salesTrendChartInstance: any = null;
   private priorityMatrixChartInstance: any = null;
+  private riskTrendChartInstance: any = null;
   private eChartsModule?: typeof import('echarts');
   private eChartsLoad?: Promise<typeof import('echarts')>;
 
@@ -170,7 +179,17 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     orderCount: number;
     movingAverage: number;
   }> = [];
-  selectedInsight: 'pareto' | 'trend' | 'matrix' | 'capital' = 'pareto';
+  riskTrendData: Array<{
+    version: string;
+    versionNumber: number;
+    dataAsOf: string | null;
+    totalSkus: number;
+    criticalCount: number;
+    highRiskCount: number;
+    mediumRiskCount: number;
+    lowRiskCount: number;
+  }> = [];
+  selectedInsight: 'pareto' | 'trend' | 'matrix' | 'riskTrend' | 'capital' = 'pareto';
   visualsLoading = false;
   visualsError = '';
 
@@ -201,6 +220,10 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
 
   get hasSalesTrendData(): boolean {
     return this.salesTrendData.length >= 2;
+  }
+
+  get hasRiskTrendData(): boolean {
+    return this.riskTrendData.length >= 2;
   }
 
   ngOnInit(): void {
@@ -339,6 +362,16 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
           orderCount: Number(item.orderCount || 0),
           movingAverage: Number(item.movingAverage || 0),
         }));
+        this.riskTrendData = (visuals?.riskTrend?.points || []).map((item: any) => ({
+          version: String(item.version || 'Phiên chưa rõ'),
+          versionNumber: Number(item.versionNumber || 0),
+          dataAsOf: item.dataAsOf ? String(item.dataAsOf) : null,
+          totalSkus: Number(item.totalSkus || 0),
+          criticalCount: Number(item.criticalCount || 0),
+          highRiskCount: Number(item.highRiskCount || 0),
+          mediumRiskCount: Number(item.mediumRiskCount || 0),
+          lowRiskCount: Number(item.lowRiskCount || 0),
+        }));
         this.visualsLoading = false;
         setTimeout(() => this.renderSelectedInsight(), 0);
       },
@@ -366,6 +399,7 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     this.paretoChartData = [];
     this.priorityMatrixData = [];
     this.salesTrendData = [];
+    this.riskTrendData = [];
     this.visualsError = '';
     this.riskBreakdown = [
       { label: 'Rủi ro rất cao', pct: '0%', value: 0, color: '#B91C1C' },
@@ -603,9 +637,10 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     if (this.riskCapitalChartInstance) this.riskCapitalChartInstance.resize();
     if (this.salesTrendChartInstance) this.salesTrendChartInstance.resize();
     if (this.priorityMatrixChartInstance) this.priorityMatrixChartInstance.resize();
+    if (this.riskTrendChartInstance) this.riskTrendChartInstance.resize();
   }
 
-  selectInsight(insight: 'pareto' | 'trend' | 'matrix' | 'capital'): void {
+  selectInsight(insight: 'pareto' | 'trend' | 'matrix' | 'riskTrend' | 'capital'): void {
     if (this.selectedInsight === insight) return;
     this.selectedInsight = insight;
     this.disposeInsightCharts();
@@ -616,6 +651,7 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     if (this.selectedInsight === 'pareto') void this.initParetoChart();
     if (this.selectedInsight === 'trend') void this.initSalesTrendChart();
     if (this.selectedInsight === 'matrix') void this.initPriorityMatrixChart();
+    if (this.selectedInsight === 'riskTrend') void this.initRiskTrendChart();
     if (this.selectedInsight === 'capital') void this.initRiskCapitalChart();
   }
 
@@ -843,6 +879,43 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     });
   }
 
+  async initRiskTrendChart(): Promise<void> {
+    if (this.selectedInsight !== 'riskTrend' || !this.hasRiskTrendData || !this.riskTrendChartRef?.nativeElement) return;
+    const echarts = await this.loadEcharts();
+    if (this.selectedInsight !== 'riskTrend' || !this.riskTrendChartRef?.nativeElement) return;
+
+    if (this.riskTrendChartInstance) this.riskTrendChartInstance.dispose();
+    this.riskTrendChartInstance = echarts.init(this.riskTrendChartRef.nativeElement);
+    const labels = this.riskTrendData.map(point => {
+      if (!point.dataAsOf) return point.version;
+      const date = new Date(point.dataAsOf);
+      return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
+    });
+    this.riskTrendChartInstance.setOption({
+      animationDuration: 280,
+      grid: { top: 28, right: 18, bottom: 32, left: 42 },
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true,
+        backgroundColor: '#0F172A', borderColor: '#1E293B', borderWidth: 1,
+        textStyle: { color: '#FFFFFF', fontSize: 12 },
+        formatter: (params: any[]) => {
+          const point = this.riskTrendData[params[0]?.dataIndex || 0];
+          if (!point) return '';
+          return `<strong>${point.version}</strong><br/>Tổng: <strong>${point.totalSkus} SKU</strong><br/>Rất cao: ${point.criticalCount}<br/>Cao: ${point.highRiskCount}<br/>Theo dõi: ${point.mediumRiskCount}<br/>Thấp: ${point.lowRiskCount}`;
+        },
+      },
+      legend: { top: 0, right: 0, itemWidth: 9, itemHeight: 9, textStyle: { color: '#64748B', fontSize: 10 } },
+      xAxis: { type: 'category', data: labels, axisTick: { show: false }, axisLine: { lineStyle: { color: '#CBD5E1' } }, axisLabel: { color: '#64748B', fontSize: 10 } },
+      yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#64748B', fontSize: 10 }, splitLine: { lineStyle: { color: '#E2E8F0' } } },
+      series: [
+        { name: 'Rất cao', type: 'bar', stack: 'risk', data: this.riskTrendData.map(point => point.criticalCount), itemStyle: { color: '#B91C1C' } },
+        { name: 'Cao', type: 'bar', stack: 'risk', data: this.riskTrendData.map(point => point.highRiskCount), itemStyle: { color: '#E25555' } },
+        { name: 'Theo dõi', type: 'bar', stack: 'risk', data: this.riskTrendData.map(point => point.mediumRiskCount), itemStyle: { color: '#D97706' } },
+        { name: 'Thấp', type: 'bar', stack: 'risk', data: this.riskTrendData.map(point => point.lowRiskCount), itemStyle: { color: '#059669', borderRadius: [4, 4, 0, 0] } },
+      ],
+    });
+  }
+
   async initRiskCapitalChart(): Promise<void> {
     if (this.selectedInsight !== 'capital' || !this.hasRiskCapitalChartData || !this.riskCapitalChartRef?.nativeElement) return;
     const echarts = await this.loadEcharts();
@@ -926,6 +999,10 @@ export class ExecutiveDashboardComponent implements OnInit, OnChanges, AfterView
     if (this.priorityMatrixChartInstance) {
       this.priorityMatrixChartInstance.dispose();
       this.priorityMatrixChartInstance = null;
+    }
+    if (this.riskTrendChartInstance) {
+      this.riskTrendChartInstance.dispose();
+      this.riskTrendChartInstance = null;
     }
   }
 

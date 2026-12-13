@@ -68,6 +68,29 @@ def get_executive_dashboard_visuals(request):
     return res
 
 
+@api_view(['GET'])
+def get_decision_recovery_flow(request):
+    """GET /api/v2/query/decision-recovery-flow for the active dataset."""
+    if not (
+        getattr(request, 'tenant_context_validated', False)
+        and getattr(request, 'workspace_id', None)
+    ):
+        return Response({
+            'error': 'Yêu cầu cần Authorization Bearer token.',
+            'code': 'UNAUTHENTICATED',
+        }, status=status.HTTP_401_UNAUTHORIZED)
+
+    start_time = time.time()
+    payload, cache_status = DashboardQueryService.get_decision_recovery_flow(
+        int(request.workspace_id),
+    )
+    res = Response(payload, status=status.HTTP_200_OK)
+    res['X-Cache-Status'] = cache_status
+    res['X-Cache-Version'] = str(CachePolicy.get_workspace_version(request.workspace_id))
+    res['X-Response-Time-ms'] = str(round((time.time() - start_time) * 1000, 2))
+    return res
+
+
 @api_view(['POST'])
 def refresh_workspace_cache(request):
     """

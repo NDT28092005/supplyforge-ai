@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, Output, EventEmitter } from '@angular/core';
+import { Component, OnInit, OnDestroy, Output, EventEmitter, ElementRef, HostListener, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -55,6 +55,13 @@ export interface DecisionItem {
 export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
   @Output() navigateTo = new EventEmitter<string>();
 
+  @ViewChild('recoveryWaterfallChartRef') set recoveryWaterfallRef(ref: ElementRef<HTMLDivElement> | undefined) {
+    if (ref) {
+      this.recoveryWaterfallChartRef = ref;
+      setTimeout(() => this.initRecoveryWaterfallChart(), 50);
+    }
+  }
+
   isLoading = false;
   errorMessage = '';
   dataState: 'loading' | 'ready' | 'empty' | 'error' = 'loading';
@@ -69,6 +76,22 @@ export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
   totalExpectedRecovery = 0;
   highPriorityCount = 0;
   pendingDecisionsCount = 0;
+  recoveryFlow = {
+    available: false,
+    datasetVersion: '',
+    eligibleDecisionCount: 0,
+    capitalAtRiskVnd: 0,
+    expectedRecoveryVnd: 0,
+    residualExposureVnd: 0,
+    actualRecoveryVnd: 0,
+    actualRecoveryPlanCount: 0,
+    invalidDecisionCount: 0,
+  };
+  recoveryFlowLoading = false;
+  recoveryWaterfallChartRef!: ElementRef<HTMLDivElement>;
+  private recoveryWaterfallChartInstance: any = null;
+  private eChartsModule?: typeof import('echarts');
+  private eChartsLoad?: Promise<typeof import('echarts')>;
 
   // Filter & Sort State
   selectedRiskClass = 'ALL';
@@ -186,6 +209,10 @@ export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
     if (this.actionPlanSearchTimer) clearTimeout(this.actionPlanSearchTimer);
     if (this.decisionSearchTimer) clearTimeout(this.decisionSearchTimer);
     document.body.style.overflow = '';
+    if (this.recoveryWaterfallChartInstance) {
+      this.recoveryWaterfallChartInstance.dispose();
+      this.recoveryWaterfallChartInstance = null;
+    }
   }
 
   loadDecisions(page: number = this.decisionPagination.page): void {
@@ -194,6 +221,7 @@ export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
     this.errorMessage = '';
     this.decisions = [];
     this.filteredDecisions = [];
+    this.loadRecoveryFlow();
 
     const filters: any = {};
     if (this.selectedRiskClass !== 'ALL') filters.risk_class = this.selectedRiskClass;
@@ -419,14 +447,130 @@ export class DecisionSupportDashboardComponent implements OnInit, OnDestroy {
 
   calculateKpis(): void {
     const atRiskDecisions = this.decisions.filter(d => ['CRITICAL', 'HIGH_RISK'].includes(d.risk.class));
-    this.totalAtRiskSkus = atRiskDecisions.length;
+    this.totalAtRiskSkus = this.recoveryFlow.available ? this.recoveryFlow.eligibleDecisionCount : atRiskDecisions.length;
     this.criticalSkus = atRiskDecisions.length;
     // Portfolio recovery KPIs describe the actionable high-risk cohort, not
     // every decision record including low-risk monitoring recommendations.
-    this.totalCapitalExposure = atRiskDecisions.reduce((acc, d) => acc + d.financial_impact.capital_exposure, 0);
-    this.totalExpectedRecovery = atRiskDecisions.reduce((acc, d) => acc + d.financial_impact.expected_recovery_value, 0);
+    this.totalCapitalExposure = this.recoveryFlow.available
+      ? this.recoveryFlow.capitalAtRiskVnd
+      : atRiskDecisions.reduce((acc, d) => acc + d.financial_impact.capital_exposure, 0);
+    this.totalExpectedRecovery = this.recoveryFlow.available
+      ? this.recoveryFlow.expectedRecoveryVnd
+      : atRiskDecisions.reduce((acc, d) => acc + d.financial_impact.expected_recovery_value, 0);
     this.highPriorityCount = this.decisions.filter(d => ['P1', 'P2'].includes(d.decision.priority)).length;
     this.pendingDecisionsCount = this.decisions.filter(d => ['RECOMMENDED', 'GENERATED', 'REVIEWED'].includes(d.decision.status)).length;
+  }
+
+  private loadRecoveryFlow(): void {
+    this.recoveryFlowLoading = true;
+    this.recoveryFlow = {
+      available: false,
+      datasetVersion: '',
+      eligibleDecisionCount: 0,
+      capitalAtRiskVnd: 0,
+      expectedRecoveryVnd: 0,
+      residualExposureVnd: 0,
+      actualRecoveryVnd: 0,
+      actualRecoveryPlanCount: 0,
+      invalidDecisionCount: 0,
+    };
+    this.apiService.getDecisionRecoveryFlow().subscribe({
+      next: (flow: any) => {
+        this.recoveryFlow = {
+          available: Boolean(flow?.available),
+          datasetVersion: String(flow?.datasetVersion || ''),
+          eligibleDecisionCount: Number(flow?.eligibleDecisionCount || 0),
+          capitalAtRiskVnd: Number(flow?.capitalAtRiskVnd || 0),
+          expectedRecoveryVnd: Number(flow?.expectedRecoveryVnd || 0),
+          residualExposureVnd: Number(flow?.residualExposureVnd || 0),
+          actualRecoveryVnd: Number(flow?.actualRecoveryVnd || 0),
+          actualRecoveryPlanCount: Number(flow?.actualRecoveryPlanCount || 0),
+          invalidDecisionCount: Number(flow?.invalidDecisionCount || 0),
+        };
+        this.recoveryFlowLoading = false;
+        if (this.recoveryFlow.available) {
+          this.totalAtRiskSkus = this.recoveryFlow.eligibleDecisionCount;
+          this.totalCapitalExposure = this.recoveryFlow.capitalAtRiskVnd;
+          this.totalExpectedRecovery = this.recoveryFlow.expectedRecoveryVnd;
+        }
+        setTimeout(() => this.initRecoveryWaterfallChart(), 0);
+      },
+      error: () => {
+        // Never leave a previous dataset's capital bridge visible after an
+        // error on the current read model.
+        this.recoveryFlow = {
+          available: false,
+          datasetVersion: '',
+          eligibleDecisionCount: 0,
+          capitalAtRiskVnd: 0,
+          expectedRecoveryVnd: 0,
+          residualExposureVnd: 0,
+          actualRecoveryVnd: 0,
+          actualRecoveryPlanCount: 0,
+          invalidDecisionCount: 0,
+        };
+        this.recoveryFlowLoading = false;
+      },
+    });
+  }
+
+  @HostListener('window:resize')
+  onResize(): void {
+    if (this.recoveryWaterfallChartInstance) this.recoveryWaterfallChartInstance.resize();
+  }
+
+  private async initRecoveryWaterfallChart(): Promise<void> {
+    if (!this.recoveryFlow.available || !this.recoveryWaterfallChartRef?.nativeElement) return;
+    const echarts = await this.loadEcharts();
+    if (!this.recoveryFlow.available || !this.recoveryWaterfallChartRef?.nativeElement) return;
+    if (this.recoveryWaterfallChartInstance) this.recoveryWaterfallChartInstance.dispose();
+
+    const capital = this.recoveryFlow.capitalAtRiskVnd;
+    const recovery = this.recoveryFlow.expectedRecoveryVnd;
+    const residual = this.recoveryFlow.residualExposureVnd;
+    this.recoveryWaterfallChartInstance = echarts.init(this.recoveryWaterfallChartRef.nativeElement);
+    this.recoveryWaterfallChartInstance.setOption({
+      animationDuration: 280,
+      grid: { top: 24, right: 16, bottom: 28, left: 48 },
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true,
+        backgroundColor: '#0F172A', borderColor: '#1E293B', borderWidth: 1,
+        textStyle: { color: '#FFFFFF', fontSize: 12 },
+        formatter: (params: any[]) => {
+          const index = params[0]?.dataIndex || 0;
+          const labels = ['Vốn cần xử lý', 'Thu hồi dự kiến', 'Phần chưa thu hồi'];
+          const values = [capital, recovery, residual];
+          return `${labels[index]}<br/><strong>${this.formatCurrency(values[index])} VNĐ</strong>`;
+        },
+      },
+      xAxis: { type: 'category', data: ['Vốn cần xử lý', 'Thu hồi dự kiến', 'Phần chưa thu hồi'], axisTick: { show: false }, axisLine: { lineStyle: { color: '#CBD5E1' } }, axisLabel: { color: '#64748B', fontSize: 10 } },
+      yAxis: { type: 'value', axisLabel: { color: '#64748B', fontSize: 10, formatter: (value: number) => this.formatCurrency(value) }, splitLine: { lineStyle: { color: '#E2E8F0' } } },
+      series: [
+        // The middle column is drawn from the residual level back to the
+        // starting capital, making the planned reduction visible.
+        { name: 'Khoảng nền', type: 'bar', stack: 'bridge', silent: true, itemStyle: { color: 'transparent' }, data: [0, residual, 0] },
+        {
+          name: 'Giá trị', type: 'bar', stack: 'bridge', barMaxWidth: 46,
+          label: { show: true, position: 'top', color: '#334155', fontSize: 10, formatter: (params: any) => `${params.dataIndex === 1 ? '−' : ''}${this.formatCurrency([capital, recovery, residual][params.dataIndex])}` },
+          data: [
+            { value: capital, itemStyle: { color: '#334155', borderRadius: [4, 4, 0, 0] } },
+            { value: recovery, itemStyle: { color: '#059669', borderRadius: [4, 4, 0, 0] } },
+            { value: residual, itemStyle: { color: '#D97706', borderRadius: [4, 4, 0, 0] } },
+          ],
+        },
+      ],
+    });
+  }
+
+  private loadEcharts(): Promise<typeof import('echarts')> {
+    if (this.eChartsModule) return Promise.resolve(this.eChartsModule);
+    if (!this.eChartsLoad) {
+      this.eChartsLoad = import('echarts').then((module) => {
+        this.eChartsModule = module;
+        return module;
+      });
+    }
+    return this.eChartsLoad;
   }
 
   openDecisionDetail(decision: DecisionItem): void {

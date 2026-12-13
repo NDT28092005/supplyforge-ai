@@ -255,6 +255,10 @@ export class ApiService {
     return this.http.get(`${this.apiUrl}/api/v2/query/dashboard-visuals?workspaceId=${workspaceId}`);
   }
 
+  getDecisionRecoveryFlow(workspaceId: number = this.getCurrentWorkspaceId()): Observable<any> {
+    return this.http.get(`${this.apiUrl}/api/v2/query/decision-recovery-flow?workspaceId=${workspaceId}`);
+  }
+
   refreshExecutiveDashboardCache(): Observable<any> {
     return this.http.post(`${this.apiUrl}/api/v2/query/cache-refresh`, {});
   }

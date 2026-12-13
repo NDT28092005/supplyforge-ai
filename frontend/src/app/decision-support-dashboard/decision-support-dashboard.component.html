@@ -98,37 +98,49 @@
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════════════ -->
-  <!-- 3. TIẾN TRÌNH THU HỒI VỐN TỔNG THỂ                                  -->
+  <!-- 3. CẦU NỐI VỐN THEO KẾ HOẠCH XỬ LÝ                                  -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <div data-motion="panel" class="bg-white border border-slate-200 p-6 rounded-2xl space-y-4" *ngIf="totalCapitalExposure > 0">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
       <div>
-        <h3 class="font-bold text-base text-slate-900">Tiến trình thu hồi tiền mặt từ kho</h3>
-        <p class="text-xs text-slate-500">Tỷ lệ vốn dự kiến giải phóng so với tổng giá vốn đang chịu rủi ro</p>
+        <h3 class="font-bold text-base text-slate-900">Dòng vốn theo phương án xử lý</h3>
+        <p class="text-xs text-slate-500">Cầu nối từ vốn rủi ro sang giá trị thu hồi dự kiến của các đề xuất chưa bị từ chối hoặc hủy.</p>
       </div>
       <span class="text-xs font-mono font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-lg">
         Thu hồi: {{ formatPercent(totalExpectedRecovery / totalCapitalExposure) }} giá vốn
       </span>
     </div>
 
-    <!-- Thanh tiến trình đơn giản -->
-    <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex border border-slate-200">
-      <div class="h-full bg-slate-800 rounded-l-full transition-all duration-300"
-        [style.width.%]="(totalExpectedRecovery / totalCapitalExposure) * 100"></div>
-      <div class="h-full bg-slate-200 rounded-r-full transition-all duration-300"
-        [style.width.%]="100 - ((totalExpectedRecovery / totalCapitalExposure) * 100)"></div>
-    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-5 items-center">
+      <div class="space-y-3 text-xs">
+        <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex border border-slate-200">
+          <div class="h-full bg-emerald-600 rounded-l-full transition-all duration-300"
+            [style.width.%]="(totalExpectedRecovery / totalCapitalExposure) * 100"></div>
+          <div class="h-full bg-amber-500 rounded-r-full transition-all duration-300"
+            [style.width.%]="100 - ((totalExpectedRecovery / totalCapitalExposure) * 100)"></div>
+        </div>
+        <div class="p-3 rounded-xl border border-slate-200 flex justify-between items-center bg-slate-50/50">
+          <span class="text-slate-600 font-semibold">Thu hồi theo kế hoạch</span>
+          <span class="font-mono font-bold text-emerald-700 text-sm">{{ formatCurrency(totalExpectedRecovery) }}</span>
+        </div>
+        <div class="p-3 rounded-xl border border-slate-200 flex justify-between items-center bg-slate-50/50">
+          <span class="text-slate-600 font-semibold">Phần chưa thu hồi dự kiến</span>
+          <span class="font-mono font-bold text-amber-700 text-sm">{{ formatCurrency(recoveryFlow.available ? recoveryFlow.residualExposureVnd : (totalCapitalExposure - totalExpectedRecovery)) }}</span>
+        </div>
+        <p *ngIf="recoveryFlow.actualRecoveryPlanCount > 0" class="text-slate-500 leading-relaxed">
+          Đã ghi nhận thực tế {{ formatCurrency(recoveryFlow.actualRecoveryVnd) }} từ {{ recoveryFlow.actualRecoveryPlanCount }} kế hoạch hoàn tất; số này không được cộng vào dự kiến.
+        </p>
+        <p *ngIf="recoveryFlow.invalidDecisionCount > 0" class="text-rose-700 leading-relaxed">
+          Có {{ recoveryFlow.invalidDecisionCount }} đề xuất có số vốn không hợp lệ nên chưa được đưa vào biểu đồ.
+        </p>
+      </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
-      <div class="p-3 rounded-xl border border-slate-200 flex justify-between items-center bg-slate-50/50">
-        <span class="text-slate-600 font-semibold">Giá trị dự kiến thu hồi</span>
-        <span class="font-mono font-bold text-slate-900 text-sm">{{ formatCurrency(totalExpectedRecovery) }}</span>
-      </div>
-      <div class="p-3 rounded-xl border border-slate-200 flex justify-between items-center bg-slate-50/50">
-        <span class="text-slate-600 font-semibold">Chi phí chiết khấu chấp nhận</span>
-        <span class="font-mono font-bold text-slate-900 text-sm">{{ formatCurrency(totalCapitalExposure -
-          totalExpectedRecovery) }}</span>
-      </div>
+      <div *ngIf="recoveryFlow.available; else recoveryFlowLoadingOrUnavailable" #recoveryWaterfallChartRef class="h-56 w-full"></div>
+      <ng-template #recoveryFlowLoadingOrUnavailable>
+        <div class="h-56 rounded-xl border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center px-6 text-center text-xs text-slate-500">
+          {{ recoveryFlowLoading ? 'Đang đối chiếu các đề xuất của bộ dữ liệu hiện hành.' : 'Chưa có đề xuất hợp lệ thuộc bộ dữ liệu hiện hành để lập cầu nối vốn.' }}
+        </div>
+      </ng-template>
     </div>
   </div>
 

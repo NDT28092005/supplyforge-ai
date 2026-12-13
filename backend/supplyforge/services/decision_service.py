@@ -20,6 +20,13 @@ from supplyforge.models.decision import (
 logger = logging.getLogger(__name__)
 
 
+def _invalidate_workspace_read_models(workspace_id: int) -> None:
+    """Publish a fresh cache generation only after the write is committed."""
+    from supplyforge.services.cache_policy import CachePolicy
+
+    transaction.on_commit(lambda: CachePolicy.bump_workspace_version(workspace_id))
+
+
 class InvalidStatusTransitionError(Exception):
     """Raised when an invalid decision status transition is attempted."""
     pass
@@ -127,6 +134,7 @@ class DecisionPersistenceService:
 
         from supplyforge.metrics import record_decision
         record_decision(decision_type=decision.action_type, action='generated', status='success')
+        _invalidate_workspace_read_models(decision.workspace_id)
 
         return decision
 
@@ -228,6 +236,7 @@ class DecisionStatusService:
             record_decision(decision_type=decision.action_type, action='approved', status='success')
         elif new_status in ('REJECTED', 'CANCELLED'):
             record_decision(decision_type=decision.action_type, action='rejected', status='success')
+        _invalidate_workspace_read_models(decision.workspace_id)
 
         return decision
 

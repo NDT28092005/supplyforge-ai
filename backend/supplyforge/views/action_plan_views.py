@@ -17,6 +17,7 @@ from supplyforge.models.mlops import TenantFeatureSnapshot
 from supplyforge.models.risk_assessment import SlowMovingRiskAssessment
 from supplyforge.models.user import User, Workspace, WorkspaceMember
 from supplyforge.permissions import PERM_EXECUTE_ACTION, has_permission
+from supplyforge.services.cache_policy import CachePolicy
 from supplyforge.services.decision_service import DecisionStatusService
 
 
@@ -57,6 +58,11 @@ def _write_permission_error(request):
             },
         }, status=status.HTTP_403_FORBIDDEN)
     return None
+
+
+def _invalidate_workspace_read_models(workspace_id: int) -> None:
+    """Ensure capital/recovery widgets never wait for their long cache TTL."""
+    CachePolicy.bump_workspace_version(workspace_id)
 
 
 def _parse_date(value, field_name: str, default: date | None = None) -> date:
@@ -339,6 +345,7 @@ class ActionPlanListCreateView(APIView):
             expected_sales_value=expected_sales, expected_units_sold=expected_units,
         )
         _record_event(plan, 'PLAN_CREATED', _actor(request), new_status='DRAFT', notes=plan.notes, metadata={'decision_id': decision_id, 'due_date': due_date.isoformat()})
+        _invalidate_workspace_read_models(workspace_id)
         return Response({'success': True, **_serialize_plan(plan)}, status=status.HTTP_201_CREATED)
 
     def get(self, request, *args, **kwargs):
@@ -497,6 +504,7 @@ class ActionPlanStatusUpdateView(APIView):
             if decision and decision.status == 'ACCEPTED':
                 DecisionStatusService.update_status(decision.decision_id, 'EXECUTED', actor=actor, notes='Action plan started.')
         _record_event(plan, f'PLAN_{new_status}', actor, old_status, new_status, plan.notes)
+        _invalidate_workspace_read_models(plan.workspace_id)
         return Response({'success': True, **_serialize_plan(plan)}, status=status.HTTP_200_OK)
 
 
@@ -544,6 +552,7 @@ class ActionPlanOutcomeView(APIView):
             'actual_sales_value': actual_sales,
             'actual_units_sold': actual_units,
         })
+        _invalidate_workspace_read_models(plan.workspace_id)
         payload = _serialize_plan(plan)
         recovery_accuracy = payload['recovery_accuracy_pct'] or 0.0
         unit_accuracy = payload['units_accuracy_pct'] or 0.0

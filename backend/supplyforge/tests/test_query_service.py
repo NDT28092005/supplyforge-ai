@@ -12,8 +12,11 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from supplyforge.models import (
+    ActionPlanRecord,
     CapitalExposureAnalysisRecord,
     CapitalExposureItemRecord,
+    DatasetVersion,
+    DecisionRecord,
     IngestionSession,
     Order,
     OrderItem,
@@ -349,6 +352,140 @@ class QueryServiceTestCase(TestCase):
         response = self.client.get('/api/v2/query/dashboard-visuals')
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data['pareto']['available'])
+        self.assertIn('X-Cache-Status', response.headers)
+
+    def test_risk_trend_uses_only_reconciled_completed_dataset_versions(self):
+        """A visual trend is history of published imports, never interpolated data."""
+        active_version = self.session1.dataset_version_record
+        active_version.data_as_of = timezone.now() - timedelta(days=7)
+        active_version.save(update_fields=['data_as_of', 'updated_at'])
+
+        second_session = IngestionSession.objects.create(
+            workspace=self.workspace1,
+            original_filename='orders2.csv',
+            status='SUCCESS',
+        )
+        DatasetVersion.objects.create(
+            workspace=self.workspace1,
+            ingestion_session=second_session,
+            parent_version=active_version,
+            version_number=2,
+            version_label='v2.0',
+            import_type='ORDERS',
+            status=DatasetVersion.STATUS_ACTIVE,
+            data_as_of=timezone.now(),
+            activated_at=timezone.now(),
+            manifest_json={
+                'gold': {
+                    'dashboard': {
+                        'completed': True,
+                        'summary': {
+                            'hasData': True,
+                            'totalSkus': 12,
+                            'criticalCount': 2,
+                            'highRiskCount': 4,
+                            'mediumRiskCount': 3,
+                            'lowRiskCount': 3,
+                        },
+                    },
+                },
+            },
+        )
+        active_version.status = DatasetVersion.STATUS_SUPERSEDED
+        active_version.save(update_fields=['status', 'updated_at'])
+        cache.clear()
+
+        visuals, _ = DashboardQueryService.get_executive_visuals(self.workspace1.id)
+
+        self.assertTrue(visuals['riskTrend']['available'])
+        self.assertEqual(
+            [point['version'] for point in visuals['riskTrend']['points']],
+            ['v1.0', 'v2.0'],
+        )
+        self.assertEqual(visuals['riskTrend']['points'][1]['totalSkus'], 12)
+        self.assertEqual(
+            sum(visuals['riskTrend']['points'][1][field] for field in (
+                'criticalCount', 'highRiskCount', 'mediumRiskCount', 'lowRiskCount',
+            )),
+            12,
+        )
+
+    def test_decision_recovery_flow_reconciles_active_dataset_only(self):
+        """The capital bridge excludes rejected, stale, and malformed decisions."""
+        version_label = self.session1.dataset_version_record.version_label
+        today = timezone.localdate()
+        DecisionRecord.objects.bulk_create([
+            DecisionRecord(
+                decision_id='recovery-valid-1', workspace_id=self.workspace1.id,
+                sku='SKU_01', dataset_version=version_label, risk_class='CRITICAL',
+                capital_exposure=1_000_000, expected_recovery_value=700_000,
+                status='RECOMMENDED',
+            ),
+            DecisionRecord(
+                decision_id='recovery-valid-2', workspace_id=self.workspace1.id,
+                sku='SKU_02', dataset_version=version_label, risk_class='HIGH_RISK',
+                capital_exposure=500_000, expected_recovery_value=350_000,
+                status='ACCEPTED',
+            ),
+            DecisionRecord(
+                decision_id='recovery-rejected', workspace_id=self.workspace1.id,
+                sku='SKU_03', dataset_version=version_label, risk_class='CRITICAL',
+                capital_exposure=9_000_000, expected_recovery_value=8_000_000,
+                status='REJECTED',
+            ),
+            DecisionRecord(
+                decision_id='recovery-invalid', workspace_id=self.workspace1.id,
+                sku='SKU_04', dataset_version=version_label, risk_class='HIGH_RISK',
+                capital_exposure=100_000, expected_recovery_value=100_001,
+                status='RECOMMENDED',
+            ),
+            DecisionRecord(
+                decision_id='recovery-missing-capital', workspace_id=self.workspace1.id,
+                sku='SKU_05', dataset_version=version_label, risk_class='HIGH_RISK',
+                capital_exposure=0, expected_recovery_value=0,
+                status='RECOMMENDED',
+            ),
+            DecisionRecord(
+                decision_id='recovery-old-version', workspace_id=self.workspace1.id,
+                sku='SKU_06', dataset_version='v0.9', risk_class='CRITICAL',
+                capital_exposure=5_000_000, expected_recovery_value=4_000_000,
+                status='RECOMMENDED',
+            ),
+        ])
+        ActionPlanRecord.objects.create(
+            plan_id='recovery-completed-plan', workspace_id=self.workspace1.id,
+            decision_id='recovery-valid-1', sku='SKU_01', campaign_name='Clearance SKU 01',
+            strategy='CLEARANCE', owner='Merchant', start_date=today, due_date=today,
+            status='COMPLETED', actual_recovery_value=640_000,
+        )
+        # A non-completed plan is a projection, not an observed recovery.
+        ActionPlanRecord.objects.create(
+            plan_id='recovery-in-progress-plan', workspace_id=self.workspace1.id,
+            decision_id='recovery-valid-2', sku='SKU_02', campaign_name='Promotion SKU 02',
+            strategy='PROMOTION', owner='Merchant', start_date=today, due_date=today,
+            status='IN_PROGRESS', actual_recovery_value=350_000,
+        )
+        cache.clear()
+
+        flow, cache_status = DashboardQueryService.get_decision_recovery_flow(self.workspace1.id)
+
+        self.assertEqual(cache_status, 'MISS')
+        self.assertTrue(flow['available'])
+        self.assertEqual(flow['eligibleDecisionCount'], 2)
+        self.assertEqual(flow['invalidDecisionCount'], 2)
+        self.assertEqual(flow['capitalAtRiskVnd'], 1_500_000)
+        self.assertEqual(flow['expectedRecoveryVnd'], 1_050_000)
+        self.assertEqual(flow['residualExposureVnd'], 450_000)
+        self.assertEqual(flow['actualRecoveryVnd'], 640_000)
+        self.assertEqual(flow['actualRecoveryPlanCount'], 1)
+        self.assertEqual(
+            flow['capitalAtRiskVnd'],
+            flow['expectedRecoveryVnd'] + flow['residualExposureVnd'],
+        )
+
+        response = self.client.get('/api/v2/query/decision-recovery-flow')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['capitalAtRiskVnd'], 1_500_000)
         self.assertIn('X-Cache-Status', response.headers)
 
     @patch('supplyforge.tasks.warm_workspace_cache.delay')

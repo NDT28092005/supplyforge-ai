@@ -310,6 +310,10 @@
           class="insight-tab" [class.insight-tab-active]="selectedInsight === 'matrix'">
           Ma trận ưu tiên
         </button>
+        <button type="button" (click)="selectInsight('riskTrend')"
+          class="insight-tab" [class.insight-tab-active]="selectedInsight === 'riskTrend'">
+          Xu hướng rủi ro
+        </button>
         <button type="button" (click)="selectInsight('capital')"
           class="insight-tab" [class.insight-tab-active]="selectedInsight === 'capital'">
           Vốn theo mức rủi ro
@@ -343,6 +347,12 @@
         <p class="text-xs text-slate-500">Góc trên bên phải là SKU vừa nằm lâu vừa chiếm nhiều vốn. Hiển thị tối đa 24 SKU ưu tiên để biểu đồ dễ đọc.</p>
         <div *ngIf="hasPriorityMatrixData; else noPriorityMatrixData" #priorityMatrixChartRef class="insight-chart-surface w-full"></div>
         <ng-template #noPriorityMatrixData><p class="insight-chart-surface flex items-center justify-center px-6 text-center text-xs text-slate-500">Hoàn tất đánh giá vốn để xác định vị trí ưu tiên của từng SKU.</p></ng-template>
+      </div>
+
+      <div *ngSwitchCase="'riskTrend'" class="space-y-2">
+        <p class="text-xs text-slate-500">So sánh số SKU theo mức rủi ro giữa các lần nạp đã hoàn tất. Chỉ hiển thị khi có ít nhất hai phiên dữ liệu, không nội suy khi thiếu lịch sử.</p>
+        <div *ngIf="hasRiskTrendData; else noRiskTrendData" #riskTrendChartRef class="insight-chart-surface w-full"></div>
+        <ng-template #noRiskTrendData><p class="insight-chart-surface flex items-center justify-center px-6 text-center text-xs text-slate-500">Hãy hoàn tất thêm một lần nạp dữ liệu để so sánh xu hướng rủi ro giữa các phiên.</p></ng-template>
       </div>
 
       <div *ngSwitchCase="'capital'" class="space-y-2">
